@@ -19,7 +19,11 @@ python -m viewer.tracecap run --traces viewer/fixtures --workers 4
 open viewer/out/index.html
 ```
 
-Real traces (one trajectory per line in `*.jsonl`, or one per `.json` file, or a directory of them):
+Real traces: `*.jsonl`, `*.jsonl.gz` or `*.jsonl.zst` (one trajectory per line), `.json` files,
+or a directory. Pointing at the trace store's root (`traces/STORAGE.md` layout) loads every run's
+`raw.jsonl.gz`, skips the derived `sft`/`rl` files in those run folders and ignores
+`manifest.json`, `run.json`, `filter_report.json` and `INDEX.jsonl`. Reading `.zst` needs
+`pip install zstandard`.
 
 ```bash
 # 2 per (category, source, outcome) bucket, e.g. k8s/teacher/pass, k8s/rollout/fail ...

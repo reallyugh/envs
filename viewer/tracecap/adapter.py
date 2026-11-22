@@ -523,19 +523,58 @@ def normalize(obj: Any, path: str = "<memory>") -> Trace:
     raise ValueError(f"{path}: unrecognised trajectory format")
 
 
+_TRACE_SUFFIXES = (".json", ".jsonl", ".jsonl.gz", ".jsonl.zst", ".json.gz")
+# Bookkeeping files the trace generator writes next to the traces (traces/STORAGE.md).
+_SKIP_NAMES = {"manifest.json", "run.json", "filter_report.json", "INDEX.jsonl", "index.json"}
+
+
+def _suffix(path: Path) -> str:
+    name = path.name
+    for suf in sorted(_TRACE_SUFFIXES, key=len, reverse=True):
+        if name.endswith(suf):
+            return suf
+    return path.suffix
+
+
+def _read_text(path: Path) -> str:
+    suf = _suffix(path)
+    if suf.endswith(".gz"):
+        import gzip  # handles multi-member streams written while a run is in progress
+
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            return f.read()
+    if suf.endswith(".zst"):
+        try:
+            import zstandard
+        except ImportError as e:  # optional dependency
+            raise RuntimeError(f"{path}: reading .zst needs `pip install zstandard`") from e
+        with open(path, "rb") as fh:
+            return zstandard.ZstdDecompressor().stream_reader(fh).read().decode("utf-8")
+    return path.read_text(encoding="utf-8")
+
+
 def _iter_objects(path: Path) -> Iterable[Any]:
-    """A .json file holds one trajectory (or a list of them); .jsonl holds one per line."""
-    if path.suffix == ".jsonl":
-        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+    """A .json file holds one trajectory (or a list of them); .jsonl(.gz/.zst) holds one per line."""
+    text = _read_text(path)
+    if ".jsonl" in _suffix(path):
+        for i, line in enumerate(text.splitlines()):
             if line.strip():
                 yield json.loads(line), f"{path}:{i + 1}"
         return
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(text)
     if isinstance(data, list) and data and all(_is_traces_v1(x) or _is_tracecap(x) or _is_colab_record(x) for x in data):
         for i, x in enumerate(data):
             yield x, f"{path}#{i}"
     else:
         yield data, str(path)
+
+
+def _dir_files(root: Path) -> list[Path]:
+    """Trace files under ``root``. In a run folder that has raw.jsonl*, the derived sft/rl files
+    are skipped, since they hold the same attempts again."""
+    files = sorted(x for x in root.rglob("*") if x.is_file() and _suffix(x) in _TRACE_SUFFIXES and x.name not in _SKIP_NAMES)
+    has_raw = {f.parent for f in files if f.name.startswith("raw.")}
+    return [f for f in files if not (f.parent in has_raw and f.name.split(".")[0] in ("sft", "rl"))]
 
 
 def load_trace(path: str | Path) -> Trace:
@@ -546,10 +585,18 @@ def load_traces(paths: Iterable[str | Path]) -> list[Trace]:
     out: list[Trace] = []
     for p in paths:
         p = Path(p)
-        files = sorted(x for x in p.rglob("*") if x.suffix in (".json", ".jsonl")) if p.is_dir() else [p]
-        for f in files:
+        from_dir = p.is_dir()
+        for f in _dir_files(p) if from_dir else [p]:
             for obj, label in _iter_objects(f):
-                out.append(normalize(obj, label))
+                try:
+                    out.append(normalize(obj, label))
+                except ValueError:
+                    if not from_dir:
+                        raise
+                    # a stray JSON file in a scanned folder isn't fatal
+                    import sys
+
+                    print(f"skipping {label}: not a trajectory", file=sys.stderr)
     # keep ids unique so output folders never collide
     seen: dict[str, int] = {}
     for t in out:

@@ -222,3 +222,27 @@ def test_traces_v1_schema_adapter():
     assert r.exit_code == 1 and r.duration_s == 0.4 and r.truncated
     assert t.meta["model"] == "tinker / Qwen/Qwen3.8-27B" and t.meta["category"] == "k8s"
     assert t.outcome == "fail" and not t.meta.get("example")
+
+
+def test_gzip_run_folder_layout(tmp_path):
+    """Layout from traces/STORAGE.md: <root>/<family>/<source>/<model>/<run>/raw.jsonl.gz + bookkeeping."""
+    import gzip
+
+    src = json.loads((FIXTURES / "example-k8s-crashloop-teacher-pass.json").read_text())
+    run = tmp_path / "k8s" / "teacher" / "m" / "run1"
+    run.mkdir(parents=True)
+    # two gzip members, as while a run is still being written
+    with open(run / "raw.jsonl.gz", "wb") as f:
+        for i in range(2):
+            d = dict(src, id=f"t{i}")
+            f.write(gzip.compress((json.dumps(d) + "\n").encode()))
+    with gzip.open(run / "sft.jsonl.gz", "wt") as f:  # derived: must not double-count
+        f.write(json.dumps(dict(src, id="t0")) + "\n")
+    (run / "manifest.json").write_text(json.dumps({"counts": {"raw": 2}}))
+    (run / "run.json").write_text("{}")
+    (run / "filter_report.json").write_text("{}")
+    (tmp_path / "INDEX.jsonl").write_text(json.dumps({"run_id": "run1"}) + "\n")
+    (tmp_path / "stray.json").write_text(json.dumps({"not": "a trace"}))
+    traces = adapter.load_traces([tmp_path])
+    assert sorted(t.id for t in traces) == ["t0", "t1"]
+    assert adapter.load_trace(run / "raw.jsonl.gz").category == "k8s"
