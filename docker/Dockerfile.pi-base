@@ -1,0 +1,40 @@
+# Pre-baked base image with Python 3.12, Node.js 22+, and Earendil's minimal Pi harness (v1.5.2).
+# Pre-installing Pi avoids per-rollout npm install overhead inside HF / Docker sandboxes
+# and ensures Node + `pi` are already on PATH for OpenEnv's InterceptPi seam.
+#
+# Build:
+#   docker build -f docker/Dockerfile.pi-base -t pi-rl-base:1.5.2 .
+
+FROM python:3.12-slim
+
+ARG NODE_MAJOR=22
+ARG PI_VERSION=1.5.2
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash \
+    ca-certificates \
+    curl \
+    git \
+    gnupg \
+    jq \
+    ripgrep \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+       | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" \
+       > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update && apt-get install -y --no-install-recommends nodejs \
+    && npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+    && apt-get clean && rm -rf /var/lib/apt/lists/* /root/.npm
+
+RUN pip install --no-cache-dir pytest
+
+# Verify pi and node are directly reachable on PATH for OpenEnv InterceptPi.
+RUN node --version && which pi && pi --version
+
+WORKDIR /app

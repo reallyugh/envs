@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+runs/
+out/
+logs/
+*.jsonl
+.env
+coevolution_state.json
+qualified_indices.txt

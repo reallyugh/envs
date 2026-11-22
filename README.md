@@ -1,1 +1,141 @@
-# demo
+# Qwen3.8-27B + Earendil Minimal Pi Harness — RL Environment & Coevolution Training
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/reallyugh/demo/blob/main/notebooks/colab_qwen38_27b_pi_coevolve.ipynb)
+
+An end-to-end Harbor / OpenEnv RL environment and coevolution training stack following Hugging Face's [**`harness-adapters-at-scale`**](https://huggingface.co/blog/harness-adapters-at-scale) (`harness-hub/Qwen3.8-27B-pi-adapted`) recipe — configured to run **first on Google Colab** (zero AWS/GCP spend) and scale cleanly to a **2×GPU GCP VM** once free credits are available.
+
+---
+
+## Architecture Overview
+
+Instead of re-implementing the agent loop inside the trainer, **Earendil's minimal `pi` harness (`@earendil-works/pi-coding-agent@1.5.2`) runs unmodified** against real Harbor tasks, while a transparent capture + `safeagents` proxy records the exact engine `prompt_token_ids`, `completion_token_ids`, and `processed_logprobs` from vLLM:
+
+```text
+Harbor Task (tasks/<repo>.<slug>/)
+  │  instruction.md + buggy repo + hidden tests/test.sh
+  ▼
+Earendil Pi Harness (pi 1.5.2, api="openai-completions")
+  │  read · bash · edit · write
+  ▼
+Capture Proxy + SafeAgents Guard (safeagents/pi_rl_guard.py)
+  │  1. Screens every tool call (blocks /tests, /logs/verifier/reward.txt, secrets, git fetch)
+  │  2. Records exact vLLM prompt_token_ids + completion_token_ids + processed_logprobs
+  ▼
+vLLM Policy (Qwen/Qwen3.8-27B + LoRA r=32 alpha=64, thinking=OFF, temp=0.8)
+  ▼
+Hidden Verifier (tests/test.sh -> reward.txt) + 0.1 Tool-Efficiency Bonus
+  ▼
+Coevolution GRPO Update
+  ├── Google Colab (1×GPU): Phased vLLM -> unload -> 4-bit NF4 QLoRA GRPO -> Google Drive sync
+  └── GCP / HF Jobs (2×GPU): Live TRL HarnessAsyncGRPOTrainer (GPU 0 vLLM, GPU 1 Trainer)
+```
+
+---
+
+## Quickstart on Google Colab (Zero AWS/GCP Spend)
+
+1. Open [`notebooks/colab_qwen38_27b_pi_coevolve.ipynb`](notebooks/colab_qwen38_27b_pi_coevolve.ipynb) directly in Google Colab.
+2. Pick a GPU runtime:
+   - **Free T4 (16 GB) / L4 (24 GB)**: auto-selects [`configs/colab_t4_smoke.yaml`](configs/colab_t4_smoke.yaml) (`Qwen/Qwen3.5-2B`) to verify the full Pi + CaptureProxy + SafeAgents + QLoRA GRPO coevolution loop at \$0 cost.
+   - **Colab Pro A100 (40/80 GB) / H100 (80 GB)**: auto-selects [`configs/colab_single_gpu.yaml`](configs/colab_single_gpu.yaml) (`Qwen/Qwen3.8-27B`, 4-bit NF4 QLoRA, phased vLLM ↔ Trainer so VRAM never OOMs).
+3. Run the cells to:
+   - Mount Google Drive (`/content/drive/MyDrive/qwen38-pi-coevolve`) so checkpoints and `coevolution_state.json` survive disconnects.
+   - Install Node.js 22 + `@earendil-works/pi-coding-agent@1.5.2`.
+   - Validate all Harbor tasks locally without Docker (`python scripts/validate_envs.py --tasks-dir tasks --backend local`).
+   - Run multi-round coevolution (`python scripts/coevolve_loop.py`).
+
+### Why No Docker Is Needed in Colab
+
+Google Colab VMs do not run a Docker daemon. Each Harbor task in `tasks/` supports both:
+- **Standard Harbor Docker paths** (`/app`, `/tests`, `/logs/verifier/reward.txt`), and
+- **Colab Docker-free local isolation** (`APP_DIR`, `TESTS_DIR`, `VERIFIER_LOG_DIR`) via `src/pi_coevolve/colab_sandbox.py`, staging each rollout in a fresh temporary git repo with an isolated `~/.pi/agent/models.json`.
+
+---
+
+## Included Harbor RL Environments (`tasks/`)
+
+Named `<repo_family>.<task_slug>` to match the family-interleaved data mixture strategy:
+
+| Task | Skill Family | Bugs Tested |
+|---|---|---|
+| `tasks/repo_stream.chunked-parser` | HTTP streaming | RFC 9112 chunk extensions, split CRLF boundaries, trailer headers |
+| `tasks/repo_fs.atomic-journal` | Filesystem / WAL | CRC32 validation, truncated tail recovery, delete ops, atomic `os.replace` compaction |
+| `tasks/repo_codec.canonical-json` | Serialization | Recursive UTF-8 key sort, NaN/Inf rejection, `-0.0` / integral float normalization |
+| `tasks/repo_cli.log-window` | Multi-file CLI | Sliding-window watermark eviction, malformed JSONL accounting, alert exit codes |
+
+Validate all tasks locally (Colab) or inside Docker:
+
+```bash
+# Docker-free (Google Colab):
+python scripts/validate_envs.py --tasks-dir tasks --backend local
+
+# Full Docker isolation (local machine / GCP VM):
+python scripts/validate_envs.py --tasks-dir tasks --backend docker
+```
+
+Every task passes all 4 semantic checks mirroring `openenv validate`:
+- `semantic.oracle_max` (`solution/solve.sh` -> `1.0`)
+- `semantic.floor_gap` (noop -> `0.0`)
+- `semantic.canary_floor` (known-wrong edit -> `0.0`)
+- `runtime.episode_determinism` (replay oracle -> `1.0`)
+
+Add more tasks from any GitHub repository using **Repo2RLEnv**:
+
+```bash
+./scripts/generate_tasks_repo2rlenv.sh pallets/click 5 pr_diff
+```
+
+---
+
+## Upgrade Path: GCP Free Credits (2×GPU Live AsyncGRPO)
+
+When you activate GCP free credits (e.g., a 2×H100 / 2×A100 VM with Docker) or Hugging Face Jobs, the exact same `tasks/` and LoRA adapters plug straight into TRL's live `HarnessAsyncGRPOTrainer`:
+
+```bash
+pip install -e ".[harbor,train,safeagents]"
+
+# Optional: build pre-baked Pi 1.5.2 base image
+docker build -f docker/Dockerfile.pi-base -t pi-rl-base:1.5.2 .
+
+# Validate tasks in Docker
+python scripts/validate_envs.py --tasks-dir tasks --backend docker
+
+# Launch GPU 0 (vLLM) + GPU 1 (TRL HarnessAsyncGRPOTrainer) + CPU (openenv harbor serve)
+python scripts/launch_hf_job.py \
+  --model Qwen/Qwen3.8-27B \
+  --split tasks \
+  --harness pi \
+  --sandbox docker \
+  --expose direct \
+  --max-steps 200 \
+  --learning-rate 2e-5 \
+  --lora-r 32 --lora-alpha 64
+```
+
+---
+
+## Serving Your Trained Adapter with Pi & Merging
+
+Serve any checkpoint (or Hugging Face's released `harness-hub/Qwen3.8-27B-pi-adapted`) with the exact required vLLM flags (`--mamba-cache-mode align`, `--enable-thinking false`, `api: "openai-completions"`):
+
+```bash
+./scripts/serve_pi_vllm.sh runs/colab_coevolve/round_02/adapter 8000
+pi --provider local --model qwen3.8-pi --print "Find and fix the failing tests."
+```
+
+Merge a LoRA checkpoint into standalone BF16 weights or combine orthogonal harness adapters (Pi + OpenCode + Hermes at weight `0.5` with `combination_type="cat"`):
+
+```python
+from pi_coevolve.merge import merge_adapter_into_base, merge_super_adapter
+
+merge_adapter_into_base("Qwen/Qwen3.8-27B", "runs/colab_coevolve/round_02/adapter", "Qwen3.8-27B-pi-merged")
+```
+
+---
+
+## Running Unit & Integration Tests
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+```

@@ -1,0 +1,82 @@
+# Training & coevolution recipe for Qwen/Qwen3.8-27B + Earendil minimal Pi harness.
+# Hyperparameters follow Hugging Face's `harness-adapters-at-scale` / `harness-hub/Qwen3.8-27B-pi-adapted`:
+#   - Freeze base weights, train LoRA (r=32, alpha=64, all-linear / q,k,v,o,gate,up,down)
+#   - Thinking mode OFF during rollouts (4.5x fewer tokens, matches xhigh thinking accuracy)
+#   - Learning rate 2e-5 (1e-5 stalls; 5e-5/1e-4 collapse rollout length on long runs)
+#   - Reward = verifier correctness + 0.1 * tool_efficiency (when correctness >= 1.0)
+
+model:
+  name: "Qwen/Qwen3.8-27B"
+  dtype: "bfloat16"
+  enable_thinking: false
+  max_model_len: 131072
+  tool_call_parser: "qwen3_xml"
+  reasoning_parser: "qwen3"
+  vllm_extra_args:
+    - "--language-model-only"
+    - "--enable-prefix-caching"
+    - "--mamba-cache-mode"
+    - "align"
+    - "--return-tokens-as-token-ids"
+    - "--logprobs-mode"
+    - "processed_logprobs"
+    - "--enable-lora"
+    - "--max-lora-rank"
+    - "32"
+
+harness:
+  name: "pi"
+  package: "@earendil-works/pi-coding-agent"
+  version: "1.5.2"
+  api_dialect: "openai-completions"
+  sandbox: "docker" # Use "hf-sandbox" or "e2b" on remote jobs
+  agent_step_limit: 50
+  agent_timeout_sec: 1800.0
+  safeagents_plugin: "hf://harness-hub/qwen-safeagents-plugin"
+  local_safeagents_plugin: "safeagents/pi_rl_guard.py:checks"
+
+lora:
+  r: 32
+  alpha: 64
+  dropout: 0.0
+  target_modules: "all-linear"
+
+grpo:
+  num_generations: 8
+  max_concurrent_rollouts: 64
+  max_staleness: 16
+  learning_rate: 2.0e-5
+  temperature: 0.8
+  top_p: 1.0
+  top_k: -1
+  token_budget: 65536
+  gradient_accumulation_steps: 16
+  per_device_train_batch_size: 1
+  max_completion_length: 16384
+  max_steps: 200
+  save_steps: 20
+  save_total_limit: 5
+
+reward:
+  w_tool_efficiency: 0.1
+  tool_budget: 30.0
+  min_correctness_for_bonus: 1.0
+
+dataset:
+  local_tasks_dir: "tasks"
+  hub_datasets:
+    - "harness-hub/agentic-coding-envs"
+    - "harness-hub/termgrade-train-harbor"
+  max_tasks_per_repo: 40
+  interleave_by_family: true
+
+coevolution:
+  rounds: 5
+  steps_per_round: 40
+  qualification_attempts: 4
+  min_solve_rate: 0.01
+  max_solve_rate: 0.99
+  min_frontier_tasks: 4
+  replenish_with_repo2rlenv: true
+  repo2rlenv_pipeline: "pr_diff"
+  state_file: "runs/coevolution/coevolution_state.json"
