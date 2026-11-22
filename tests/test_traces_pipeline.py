@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import subprocess
 import threading
@@ -224,9 +225,56 @@ def test_filter_keeps_only_verified_teacher_traces(tmp_path):
             variant(5, source="rollout"), json.dumps(base)]
     raw.write_text("\n".join(rows) + "\n")
     tfilter.main([str(raw), "--out", str(tmp_path)])
-    kept = [json.loads(l) for l in (tmp_path / "sft.jsonl").read_text().splitlines()]
+    kept = [json.loads(l) for l in gzip.open(tmp_path / "sft.jsonl.gz", "rt")]
     assert [k["meta"]["trajectory_id"] for k in kept] == ["t1"]
     assert kept[0]["tools"][0]["function"]["name"] == "read"
     rep = json.loads((tmp_path / "filter_report.json").read_text())
     assert rep["dropped"] == {"verifier_failed": 1, "guard_blocked_call": 1, "stop_max_steps": 1,
                               "rollout_not_teacher": 1, "not_model_output": 1}
+
+
+def test_redactor_strips_keys_and_env_secrets():
+    from traces.storage import REDACTED, Redactor
+
+    r = Redactor(environ={"TINKER_API_KEY": "tk-live-0123456789abcdef", "HOME": "/root"})
+    doc = {"a": ["curl -H 'Authorization: Bearer abcdefghijklmnop1234' x", "key tk-live-0123456789abcdef in output"],
+           "b": "HF_TOKEN=hf_" + "a" * 34, "c": 'api_key = "zzzzzzzzzzzzzzzz"', "d": "max_tokens=4096 prompt_tokens 8000",
+           "e": "ghp_" + "b" * 36 + " AKIAABCDEFGHIJKLMNOP"}
+    out = r(doc)
+    flat = json.dumps(out)
+    for secret in ("tk-live-0123456789abcdef", "abcdefghijklmnop1234", "hf_aaaa", "zzzzzzzzzzzzzzzz", "ghp_bbbb", "AKIAABCD"):
+        assert secret not in flat
+    assert out["d"] == doc["d"]          # ordinary text is untouched
+    assert REDACTED in out["a"][0] and r.count >= 6
+
+
+def test_store_layout_manifest_and_index(tmp_path):
+    from traces import storage
+
+    root = tmp_path / "demo-traces"
+    rel = storage.relpath_for(["swe"], "teacher", "Qwen/Qwen3-8B", "20261122T000000Z-abc123")
+    assert rel == "swe/teacher/Qwen__Qwen3-8B/20261122T000000Z-abc123"
+    run = root / rel
+    run.mkdir(parents=True)
+    base = json.loads((ROOT / "traces/examples/hand_written_k8s_image_pull.json").read_text())
+    base.update(id="t1", source="teacher", model={"provider": "tinker-oai", "name": "m"})
+    w = storage.JsonlAppender(run, "raw", "gzip")
+    w.write(base)
+    b2 = json.loads(json.dumps(base)); b2["id"] = "t2"; b2["messages"][-1]["content"] = (b2["messages"][-1].get("content") or "") + " again"
+    w.write(b2)
+    assert w.finalize() == run / "raw.jsonl.gz"
+    with open(run / "raw.jsonl.gz", "rb") as f:
+        assert f.read().count(b"\x1f\x8b\x08") == 1      # rewritten as one gzip stream
+    m = {"run_id": "20261122T000000Z-abc123", "relpath": rel, "schema_version": 1, "model": "m", "source": "teacher",
+         "families": ["swe"], "trajectories": 2, "passed": 2}
+    storage.refresh_files(m, run)
+    storage.write_json(run / "manifest.json", m)
+    storage.append_index(root, m, "generated")
+    tfilter.main([str(run)])
+    m2 = json.loads((run / "manifest.json").read_text())
+    assert m2["sft"]["kept"] == 2 and "sft.jsonl.gz" in m2["files"] and m2["files"]["raw.jsonl.gz"]["records"] == 2
+    idx = storage.read_index(root)
+    assert len(idx) == 1 and idx[0]["event"] == "filtered" and idx[0]["sft_kept"] == 2
+    # a reader with no repo code: gzip + json only
+    rows = [json.loads(l) for l in gzip.open(run / "sft.jsonl.gz", "rt", encoding="utf-8")]
+    assert len(rows) == 2 and rows[0]["messages"][0]["role"] == "system"

@@ -24,8 +24,9 @@ traces/
   agent.py            agent loop with pi's tools: read, bash, edit, write (+ safeagents guard)
   clients.py          Tinker (OpenAI-compatible and native SDK), any OpenAI-compatible endpoint, scripted oracle
   budget.py, prices.json   cost estimate and hard spend cap
-  generate.py         run tasks x attempts -> raw.jsonl
-  filter.py           verified passes only -> sft.jsonl (+ rl.jsonl with token ids)
+  generate.py         run tasks x attempts -> raw.jsonl.gz + manifest.json
+  filter.py           verified passes only -> sft.jsonl.gz (+ rl.jsonl.gz with token ids)
+  storage.py, STORAGE.md   gzip JSONL, run layout, manifest, INDEX.jsonl, key/token redaction
   examples/           one HAND-WRITTEN example trajectory (format illustration, never training data)
 notebooks/colab_tinker_swe_traces.ipynb   SWE case on Tinker from Colab, output to Drive
 ```
@@ -111,13 +112,15 @@ export TINKER_API_KEY=...            # read from the environment only; never wri
 python -m traces.generate --family swe --family sysadmin --provider tinker-oai \
   --model deepseek-ai/DeepSeek-V4.1-Flash --n 2 --max-usd 3 --out traces/out/teacher-v1
 python -m traces.generate --family k8s --context colima --provider tinker-oai --model ... --out traces/out/k8s-v1
-python -m traces.filter traces/out/teacher-v1/raw.jsonl --out traces/out/teacher-v1
+python -m traces.filter traces/out/teacher-v1
 ```
+
+To keep traces in the private Drive folder (`My Drive/demo-traces`), pass `--store-root /path/to/demo-traces` instead of `--out`. Runs then land in `<family>/<source>/<model>/<run-id>/` with a `manifest.json`, every run is listed in `INDEX.jsonl`, and `python -m traces.filter <run-dir>` writes `sft.jsonl.gz` next to the raw file. Files are gzip by default (`--compress zstd|none`), and keys and tokens are redacted before writing. [`traces/STORAGE.md`](../traces/STORAGE.md) describes the format and how another assistant can read it with plain Python.
 
 Providers:
 
 - `tinker-oai`: Tinker's OpenAI-compatible endpoint (beta). It sends native `tools` first and falls back to Qwen-style `<tool_call>` text if the endpoint rejects them. Override the URL with `TINKER_OAI_BASE_URL` or `--base-url`.
-- `tinker`: Tinker's native SDK (`pip install tinker tinker-cookbook`). It records **token ids and sampler logprobs** per turn, which is what RL needs (`filter --rl` writes them to `rl.jsonl`). Use `--source rollout` and `--temperature 0.8` to match the GRPO config.
+- `tinker`: Tinker's native SDK (`pip install tinker tinker-cookbook`). It records **token ids and sampler logprobs** per turn, which is what RL needs (`filter --rl` writes them to `rl.jsonl.gz`). Use `--source rollout` and `--temperature 0.8` to match the GRPO config.
 - `openai-compatible`: any endpoint, such as Baseten, OpenRouter, vLLM or a hosted teacher, with `--base-url` and `--api-key-env`.
 - `scripted-oracle`: replays each task's reference fix through the same loop. It's for testing the pipeline at $0; those traces are never kept for SFT.
 
@@ -125,7 +128,7 @@ For k8s tasks the generator runs `kmon` before the agent starts and puts its sum
 
 ### What the SFT filter keeps
 
-Only trajectories where the verifier passed, the agent stopped on its own (`stop_reason == "completed"`), the source is a teacher (or `--include-rollouts` for rejection sampling), no tool call was blocked by the guard, length is within limits, and the transcript isn't a duplicate. `filter_report.json` gives drop reasons and pass rate per task and family. `sft.jsonl` rows are `{"messages", "tools", "meta"}` in OpenAI chat format with pi's tool schemas.
+Only trajectories where the verifier passed, the agent stopped on its own (`stop_reason == "completed"`), the source is a teacher (or `--include-rollouts` for rejection sampling), no tool call was blocked by the guard, length is within limits, and the transcript isn't a duplicate. `filter_report.json` gives drop reasons and pass rate per task and family. `sft.jsonl.gz` rows are `{"messages", "tools", "meta"}` in OpenAI chat format with pi's tool schemas.
 
 ## Cost per 100 traces (estimate)
 

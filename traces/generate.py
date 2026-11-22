@@ -10,8 +10,11 @@
     # Offline smoke test of the whole pipeline (no model, replays each task's oracle):
     python -m traces.generate --family sysadmin --provider scripted-oracle --n 1
 
-Output: <out>/raw.jsonl (every trajectory, schema traces/schema.py) and <out>/run.json (settings,
-estimate, spend). Then run traces.filter to get the verified-passing SFT subset.
+Output: <out>/raw.jsonl.gz (every trajectory, schema traces/schema.py; --compress gzip|zstd|none),
+<out>/run.json (settings, estimate, spend) and <out>/manifest.json (counts, cost, git sha, sha256 of
+each file). With --store-root the run goes to <root>/<family>/<source>/<model>/<run-id>/ and a line
+is appended to <root>/INDEX.jsonl (see traces/STORAGE.md). Every record is redacted (keys, tokens)
+before it is written. Then run traces.filter on the run directory to get the SFT subset.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from envs.monitor.kmon import analyze, collect, signal_hits
 from envs.runner import prepare, verify
 from envs.sandbox import open_sandbox
 from envs.taskfmt import Task
+from traces import storage
 from traces.agent import run_agent
 from traces.budget import Budget, BudgetExceeded, estimate, load_price
 from traces.clients import ScriptedClient, make_client
@@ -54,7 +58,7 @@ def monitor_snapshot(sb, task: Task, phase: str, summarizer) -> MonitorSnapshot:
     return MonitorSnapshot(phase, findings, summary, summarizer.name, hit, missed)
 
 
-def one(task: Task, attempt: int, args, budget: Budget, out_path: Path, summarizer) -> dict:
+def one(task: Task, attempt: int, args, budget: Budget, writer, redact, summarizer) -> dict:
     client = oracle_client(task) if args.provider == "scripted-oracle" else make_client(
         args.provider, args.model, args.base_url, args.api_key_env, args.temperature, args.max_tokens, args.tool_protocol, args.renderer)
     kube = {k: v for k, v in {"kind_name": args.kind_name, "kubeconfig": args.kubeconfig, "context": args.context,
@@ -88,8 +92,8 @@ def one(task: Task, attempt: int, args, budget: Budget, out_path: Path, summariz
             verifier=VerifierResult(v.passed, v.reward, v.output, v.duration_s, v.error),
             usage=Usage(**res["usage"]), monitor=monitor, tokens=res["tokens"], stop_reason=res["stop_reason"],
             wall_time_s=time.time() - t0, notes=f"attempt {attempt}" + ("; scripted oracle replay, not model output" if args.provider == "scripted-oracle" else ""))
-        with _lock, out_path.open("a") as f:
-            f.write(traj.to_json() + "\n")
+        with _lock:
+            writer.write(redact(traj.to_dict()))
         return {"task": task.id, "attempt": attempt, "passed": v.passed, "stop": res["stop_reason"], "steps": len(res["steps"]),
                 "usd": round(res["usage"]["cost_usd"], 5)}
     finally:
@@ -122,7 +126,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the plan and estimate, make no calls")
     ap.add_argument("--allow-partial", action="store_true", help="start even if the estimate exceeds --max-usd (the cap still stops the run)")
     ap.add_argument("--workers", type=int, default=1)
-    ap.add_argument("--out", default="traces/out/run")
+    ap.add_argument("--out", default="traces/out/run", help="run directory (ignored with --store-root)")
+    ap.add_argument("--store-root", help="trace store root, e.g. /content/drive/MyDrive/demo-traces; "
+                    "writes <root>/<family>/<source>/<model>/<run-id>/ and appends <root>/INDEX.jsonl")
+    ap.add_argument("--run-id", help="default: UTC timestamp + random suffix")
+    ap.add_argument("--compress", choices=storage.COMPRESS, default="gzip", help="trace file compression (default gzip)")
     ap.add_argument("--summarizer", choices=["rules", "same"], default="rules", help="k8s monitor summary: rule-based, or the same model")
     ap.add_argument("--monitor-in-prompt", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--k8s-settle", type=float, default=20, help="seconds to let a broken k8s state show before the monitor runs")
@@ -158,9 +166,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"estimate ${est.usd_total:.2f} is above the cap; lower --n, raise --max-usd, or pass --allow-partial", file=sys.stderr)
         return 3
 
-    out = Path(args.out)
+    source = "rollout" if args.source == "rollout" or scripted else "teacher"
+    run_id = args.run_id or storage.new_run_id()
+    families = sorted({t.family for t in tasks})
+    relpath = storage.relpath_for(families, source, args.model, run_id) if args.store_root else None
+    out = Path(args.store_root) / relpath if relpath else Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    raw = out / "raw.jsonl"
+    writer = storage.JsonlAppender(out, "raw", args.compress)
+    redact = storage.Redactor()
+    created_at = storage.now_iso()
     budget = Budget(float("inf") if scripted else args.max_usd, price)
     if args.summarizer == "same" and not scripted:
         from envs.monitor.summarize import LLMSummarizer
@@ -182,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
             stop_flag.set()
             return {"task": t.id, "attempt": i, "skipped": "budget"}
         try:
-            r = one(t, i, args, budget, raw, summarizer)
+            r = one(t, i, args, budget, writer, redact, summarizer)
         except Exception as e:  # noqa: BLE001 - a broken task/sandbox shouldn't kill the run
             r = {"task": t.id, "attempt": i, "error": f"{type(e).__name__}: {str(e)[:500]}"}
         print(json.dumps(r), flush=True)
@@ -198,9 +212,27 @@ def main(argv: list[str] | None = None) -> int:
         "skipped_budget": sum(1 for r in results if r.get("skipped") == "budget"),
         "errors": [r for r in results if "error" in r], "finished_at": time.time(),
     }
-    (out / "run.json").write_text(json.dumps(summary, indent=2, default=str))
+    summary["args"].pop("api_key_env", None)
+    storage.write_json(out / "run.json", redact(summary))
+    raw = writer.finalize()
+    manifest = {
+        "manifest_version": storage.MANIFEST_VERSION, "schema_version": 1, "run_id": run_id, "relpath": relpath,
+        "created_at": created_at, "git_sha": storage.git_sha(),
+        "model": args.model, "provider": args.provider, "source": source, "families": families,
+        "tasks": [t.id for t in tasks], "attempts_per_task": args.n,
+        "trajectories": summary["trajectories"], "passed": summary["passed"],
+        "pass_rate": round(summary["passed"] / summary["trajectories"], 4) if summary["trajectories"] else None,
+        "estimated_cost_usd": round(budget.spent, 4), "spend_cap_usd": None if scripted else args.max_usd,
+        "temperature": args.temperature, "compress": args.compress, "redactions": redact.count,
+        "notes": "scripted oracle replay, not model output" if scripted else "",
+    }
+    storage.refresh_files(manifest, out)
+    storage.write_json(out / "manifest.json", manifest)
+    if args.store_root:
+        storage.append_index(Path(args.store_root), manifest, "generated")
     print(f"done: {summary['passed']}/{summary['trajectories']} passed, est. spend ${budget.spent:.4f}, "
-          f"{summary['skipped_budget']} skipped at cap, {len(summary['errors'])} errors -> {raw}")
+          f"{summary['skipped_budget']} skipped at cap, {len(summary['errors'])} errors, "
+          f"{redact.count} redactions -> {raw or out}")
     return 0
 
 
