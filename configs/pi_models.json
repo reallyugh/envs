@@ -1,0 +1,14 @@
+{
+  "providers": {
+    "local": {
+      "baseUrl": "http://localhost:8000/v1",
+      "api": "openai-completions",
+      "apiKey": "dummy",
+      "models": [
+        {
+          "id": "qwen3.8-pi"
+        }
+      ]
+    }
+  }
+}

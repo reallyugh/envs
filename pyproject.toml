@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qwen38-pi-coevolve"
+version = "0.1.0"
+description = "Harbor/OpenEnv RL environment and AsyncGRPO coevolution training stack for Qwen3.8-27B with Earendil's minimal Pi harness"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+harbor = [
+    "openenv[harbor]>=0.10.0",
+    "huggingface_hub>=1.22",
+]
+train = [
+    "trl>=1.18.0",
+    "transformers>=5.2",
+    "peft>=0.15.0",
+    "datasets>=3.2",
+    "accelerate>=1.5",
+    "trackio",
+    "kernels",
+    "vllm>=0.22,<0.26",
+]
+repo2rlenv = [
+    "repo2rlenv[harbor]>=0.9.6",
+]
+safeagents = [
+    "safeagents",
+    "atif-scan",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

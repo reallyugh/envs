@@ -1,0 +1,73 @@
+# Google Colab Free-Tier / T4 (16GB) or L4 (24GB) dry-run preset.
+# Verifies the entire Pi harness + capture proxy + safeagents + QLoRA GRPO coevolution
+# loop end-to-end at zero cloud cost before switching `model.name` to `Qwen/Qwen3.8-27B`
+# on Colab A100/H100 (or GCP with free credits).
+
+model:
+  name: "Qwen/Qwen3.5-2B"
+  dtype: "bfloat16"
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_use_double_quant: true
+  enable_thinking: false
+  max_model_len: 16384
+  tool_call_parser: "qwen3_xml"
+  reasoning_parser: "qwen3"
+  vllm_quantization: "" # Native FP16/BF16 fits easily on T4/L4 for 2B
+  vllm_gpu_memory_utilization: 0.80
+  vllm_extra_args:
+    - "--enable-prefix-caching"
+    - "--return-tokens-as-token-ids"
+    - "--logprobs-mode"
+    - "processed_logprobs"
+    - "--enable-lora"
+    - "--max-lora-rank"
+    - "16"
+
+harness:
+  name: "pi"
+  package: "@earendil-works/pi-coding-agent"
+  version: "1.5.2"
+  api_dialect: "openai-completions"
+  sandbox: "colab_local"
+  agent_step_limit: 20
+  agent_timeout_sec: 300.0
+  local_safeagents_plugin: "safeagents/pi_rl_guard.py:checks"
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules: "all-linear"
+
+grpo:
+  num_generations: 4
+  max_concurrent_rollouts: 2
+  learning_rate: 2.0e-5
+  temperature: 0.8
+  top_p: 1.0
+  clip_eps: 0.2
+  kl_beta: 0.0
+  grad_accum_steps: 4
+  max_seq_len: 8192
+  epochs_per_round: 1
+
+reward:
+  w_tool_efficiency: 0.1
+  tool_budget: 20.0
+  min_correctness_for_bonus: 1.0
+
+dataset:
+  local_tasks_dir: "tasks"
+  max_tasks_per_repo: 40
+  interleave_by_family: true
+
+coevolution:
+  mode: "colab"
+  rounds: 2
+  qualification_attempts: 4
+  min_solve_rate: 0.01
+  max_solve_rate: 0.99
+  min_frontier_tasks: 2
+  drive_root: "/content/drive/MyDrive/qwen38-pi-coevolve-smoke"
+  state_file: "runs/colab_smoke/coevolution_state.json"

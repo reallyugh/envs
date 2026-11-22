@@ -1,0 +1,82 @@
+# Google Colab Single-GPU profile (A100 80GB / H100 80GB) for Qwen/Qwen3.8-27B + Pi.
+# Zero AWS/GCP spend:
+#   - Uses Docker-free `colab_local` sandbox (runs real `@earendil-works/pi-coding-agent@1.5.2`
+#     against isolated temp workspaces & the exact Harbor `tests/test.sh` verifier).
+#   - Alternates GPU phases per coevolution round so vLLM and QLoRA training never compete
+#     for VRAM on a single 80GB Colab GPU:
+#       Phase 1 (Rollout): vLLM (bitsandbytes/FP8 or BF16) + CaptureProxy + SafeAgents + Pi
+#       Phase 2 (Train):   Unload vLLM -> 4-bit NF4 QLoRA GRPO update on exact TrainingTraces
+#       Phase 3 (Evolve):  Save LoRA checkpoint to Google Drive, update frontier curriculum, repeat
+#   - Seamlessly upgrades to `configs/qwen38_27b_pi_grpo.yaml` when 2xGPU GCP credits are ready.
+
+model:
+  name: "Qwen/Qwen3.8-27B"
+  dtype: "bfloat16"
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_use_double_quant: true
+  enable_thinking: false
+  max_model_len: 32768
+  tool_call_parser: "qwen3_xml"
+  reasoning_parser: "qwen3"
+  vllm_quantization: "bitsandbytes" # Keeps 27B + KV cache comfortably inside 80GB (or 40GB A100)
+  vllm_gpu_memory_utilization: 0.85
+  vllm_extra_args:
+    - "--language-model-only"
+    - "--enable-prefix-caching"
+    - "--mamba-cache-mode"
+    - "align"
+    - "--return-tokens-as-token-ids"
+    - "--logprobs-mode"
+    - "processed_logprobs"
+    - "--enable-lora"
+    - "--max-lora-rank"
+    - "32"
+
+harness:
+  name: "pi"
+  package: "@earendil-works/pi-coding-agent"
+  version: "1.5.2"
+  api_dialect: "openai-completions"
+  sandbox: "colab_local" # No Docker daemon needed in Colab; switch to "hf-sandbox" or "docker" on GCP
+  agent_step_limit: 30
+  agent_timeout_sec: 600.0
+  local_safeagents_plugin: "safeagents/pi_rl_guard.py:checks"
+
+lora:
+  r: 32
+  alpha: 64
+  dropout: 0.0
+  target_modules: "all-linear"
+
+grpo:
+  num_generations: 4
+  max_concurrent_rollouts: 4
+  learning_rate: 2.0e-5
+  temperature: 0.8
+  top_p: 1.0
+  clip_eps: 0.2
+  kl_beta: 0.0
+  grad_accum_steps: 4
+  max_seq_len: 16384
+  epochs_per_round: 1
+
+reward:
+  w_tool_efficiency: 0.1
+  tool_budget: 30.0
+  min_correctness_for_bonus: 1.0
+
+dataset:
+  local_tasks_dir: "tasks"
+  max_tasks_per_repo: 40
+  interleave_by_family: true
+
+coevolution:
+  mode: "colab"
+  rounds: 4
+  qualification_attempts: 4
+  min_solve_rate: 0.01
+  max_solve_rate: 0.99
+  min_frontier_tasks: 2
+  drive_root: "/content/drive/MyDrive/qwen38-pi-coevolve"
+  state_file: "runs/colab/coevolution_state.json"
