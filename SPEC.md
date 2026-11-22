@@ -1,4 +1,4 @@
-# SPEC: Port the Pi coevolution pipeline to a hosted training API (Baseten Loops, Tinker fallback)
+# SPEC: Port the Pi coevolution pipeline to a hosted training API (Baseten Loops, Tinker as an option)
 
 Status: draft, not implemented. This document is the build spec for moving the RL loop in this
 repo off local vLLM + Colab QLoRA and onto a hosted LoRA training/sampling API, and for fixing the
@@ -34,9 +34,9 @@ API, so that no local GPU, Colab runtime or vLLM process is needed.
 | Role | Service | Base model | Why |
 |---|---|---|---|
 | Primary | Baseten Loops | `Qwen/Qwen3.8-27B` | Listed on the Loops supported-models page (dedicated only, 262,144 max sequence length). Same model the current recipe targets. |
-| Fallback | Tinker | Inkling 2 Mini (exact Tinker model ID to confirm) | Best published SWE numbers in this size class, measured in the pi harness, and on a second platform. See 1.2.1. |
-| Second fallback | Baseten Loops | `Qwen/Qwen3.6-27B` | Same family and tool-call format as Qwen3.8, so the shim and recipe carry over unchanged. Same platform, so it does not hedge a Loops problem. |
-| Smoke | Baseten Loops | `Qwen/Qwen3.6-35B-A3B` | The only Qwen 3.x model Loops offers serverless, so a smoke run bills tokens rather than idle GPU time. |
+| First fallback | Baseten Loops | `Qwen/Qwen3.6-27B` | Dense, same shape and tool-call format as Qwen3.8-27B, so the shim and recipe carry over unchanged and results compare cleanly. See 1.2.2. |
+| Additional option | Tinker | Inkling 2 Mini (exact Tinker model ID to confirm) | Best published SWE numbers in this size class, measured in the pi harness, and on a second platform. MoE and not yet listed by Tinker, so it ranks behind the dense fallback. See 1.2.3. |
+| Smoke and fast iteration | Baseten Loops | `Qwen/Qwen3.6-35B-A3B` | MoE with 3B active, and the only Qwen 3.x model Loops offers serverless, so pipeline test runs bill tokens rather than idle GPU time. Not a training target. |
 
 Qwen3-32B on Tinker was considered and rejected as the fallback: it is the previous generation
 and too weak on SWE-style work for this recipe.
@@ -52,29 +52,45 @@ to rank, not to predict this pipeline's reward.
 | Inkling 2 Mini | Tinker | MoE, 26.4B total, 3.4B active, looped layers, ~20 GB | 79.2% (bash only) | 77.9% (Pro v2 Hard) | 71.6% (v2.1, in pi v0.83.0) | Inkling 2 Mini post |
 | Inkling-Small | Tinker | MoE, 276B total, 12B active | 80.2% | 55.9% (public) | 64.7% (v2.1) | Inkling-Small model card |
 | Inkling | Tinker | MoE, 975B total, 41B active | 77.6% | 54.3% (public) | 63.8% (v2.1) | Introducing Inkling post |
-| Qwen3.6-27B | Loops (dedicated) | 27B, Gated DeltaNet + attention | 77.2% | 53.5% | 59.3% (v2.0) | Qwen3.6-27B model card |
+| Qwen3.6-27B | Loops (dedicated) | 27B dense (Gated DeltaNet + attention, no experts) | 77.2% | 53.5% | 59.3% (v2.0) | Qwen3.6-27B model card |
 | Qwen3.6-35B-A3B | Loops (serverless and dedicated) | MoE, 35B total, 3B active | 73.4% | 49.5% | 51.5% (v2.0) | Qwen3.6-35B-A3B release post |
 | Qwen3.5-27B | Loops (dedicated) | 27B | not checked | not checked | not checked | — |
 
-Why Inkling 2 Mini is the fallback:
+#### 1.2.2 Why the first fallback is dense
+
+- **RL on MoE is touchier.** The router can pick different experts in the sampler than in the
+  trainer for the same tokens, so importance ratios drift even when the weights have not changed.
+  The 4.3 logprob check catches this, but a dense model avoids it.
+- **LoRA support on experts varies by platform.** Whether adapters cover expert weights, shared
+  experts only, or attention only differs between services, which changes what is being trained.
+- **Dense keeps the comparison clean.** Qwen3.6-27B has the same shape as Qwen3.8-27B, so a gap in
+  results points at the model rather than the architecture or the platform.
+
+Qwen3.6-35B-A3B stays in the plan for smoke runs and fast iteration on the pipeline itself, where
+cheap serverless sampling matters more than a clean RL signal.
+
+#### 1.2.3 Inkling 2 Mini as an additional option
+
+Why it is worth keeping:
 
 - Its published SWE-bench Verified and Pro numbers beat Qwen3.8-27B in the same table, and its
   Terminal-Bench number was measured in the pi harness this repo uses.
 - At 3.4B active parameters it is much cheaper per token to sample and train than a dense 27B.
 - It is on Tinker, so it hedges against a Loops capacity, access or billing problem.
 
-What must be confirmed before relying on it (part of the smoke gate in 10.2):
+Why it ranks behind Qwen3.6-27B: it is an MoE (see 1.2.2), and Tinker has not listed it yet.
+
+What must be confirmed before using it (part of the smoke gate in 10.2):
 
 1. It was released on 2026-11-20 and is not yet in the Tinker model-lineup doc (which also omits
    the earlier Inkling models, so the doc is stale). Get its exact model ID from Tinker.
 2. The post says it is available on Tinker "for inference and customization". Confirm that
-   `create_lora_training_client` accepts it and that the `importance_sampling` / `ppo` losses work.
+   `create_lora_training_client` accepts it, which weights the LoRA covers, and that the
+   `importance_sampling` / `ppo` losses work.
 3. It uses its own chat template and tool-call format, not Qwen's `qwen3_xml`. The shim's renderer
    and tool-call parser (section 3) must be per model family.
-4. It is a looped transformer (middle layers run three times per token). Run the 4.3 logprob
-   check on it specifically.
-
-If any of these fail, use Qwen3.6-27B on Loops.
+4. It is an MoE and a looped transformer (middle layers run three times per token). Run the 4.3
+   logprob check on it specifically.
 
 Notes that affect cost and planning:
 
@@ -178,7 +194,9 @@ Both are thin. Each must:
 
 ### 2.3 Config
 
-Add `configs/hosted_loops_qwen38.yaml` and `configs/hosted_tinker_inkling2_mini.yaml`, each with a new
+Add `configs/hosted_loops_qwen38.yaml`, `configs/hosted_loops_qwen36_27b.yaml` and
+`configs/hosted_loops_qwen36_35b_a3b_smoke.yaml` (plus `configs/hosted_tinker_inkling2_mini.yaml` if that
+option is used), each with a new
 `backend:` block (`kind: loops|tinker`, `base_model`, `lora_rank`, `max_seq_len`,
 `spend_cap_usd`, `deployment: dedicated|serverless`, `model_family: qwen3|inkling`). Keep the existing `harness`, `reward`,
 `dataset` and `coevolution` blocks. Drop the `model.vllm_*` keys and `coevolution.drive_root`.
@@ -431,8 +449,8 @@ Extend `tests/` with:
 
 ### 10.2 Smoke run (hosted, small model)
 
-On `Qwen/Qwen3.6-35B-A3B` (Loops serverless), and separately on Inkling 2 Mini (Tinker) if it
-will be the fallback:
+On `Qwen/Qwen3.6-35B-A3B` (Loops serverless) for the pipeline itself, then on `Qwen/Qwen3.6-27B`
+before relying on it as the fallback, and on Inkling 2 Mini (Tinker) only if it will be used:
 
 1. The logprob agreement check in 4.3 passes.
 2. One round over all four tasks completes end to end: rollouts, grading, one `train_step`, sampler
