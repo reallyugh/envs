@@ -1,0 +1,4 @@
+# Trace viewer (viewer/). Pillow is enough for PNGs + video without a browser;
+# Playwright gives the reference rendering. ffmpeg (system package) encodes the videos.
+pillow>=10.1
+playwright>=1.45

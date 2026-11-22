@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace gallery</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1d212a; --border: #2a2f3a;
+    --text: #e6e8ec; --muted: #9aa3b2; --accent: #7aa2f7;
+    --pass: #3fb950; --fail: #f85149; --warn: #d29922; --teacher: #bb9af7; --rollout: #7dcfff;
+    --sans: system-ui, -apple-system, "Segoe UI", "DejaVu Sans", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  header { padding: 16px; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: 13px var(--sans); }
+  main { padding: 8px 16px 40px; max-width: 1400px; margin: 0 auto; }
+  h2 { font-size: 14px; margin: 22px 0 8px; color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
+  h2 .cat { color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .card.teacher { border-top: 3px solid var(--teacher); }
+  .card.rollout { border-top: 3px solid var(--rollout); }
+  .card.hand_written { border-top: 3px solid var(--warn); }
+  .card img { width: 100%; display: block; background: #000; aspect-ratio: 1280 / 800; object-fit: cover; }
+  .body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { font-size: 11px; padding: 3px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.pass { color: var(--pass); border-color: var(--pass); }
+  .badge.fail { color: var(--fail); border-color: var(--fail); }
+  .badge.teacher { color: var(--teacher); border-color: var(--teacher); }
+  .badge.rollout { color: var(--rollout); border-color: var(--rollout); }
+  .badge.example { color: var(--warn); border-color: var(--warn); }
+  .model { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .empty { color: var(--muted); padding: 40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trace gallery</h1>
+  <div class="sub" id="sub"></div>
+  <div class="filters">
+    <select id="f-category"><option value="">all categories</option></select>
+    <select id="f-source"><option value="">teacher + rollout</option></select>
+    <select id="f-outcome"><option value="">pass + fail</option></select>
+  </div>
+</header>
+<main id="main"></main>
+<script id="gallery-data" type="application/json">__GALLERY_JSON__</script>
+<script>
+(function () {
+  "use strict";
+  const data = JSON.parse(document.getElementById("gallery-data").textContent);
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = String(x); return e; };
+  const link = (href, text) => { const a = el("a", "", text); a.href = href; return a; };
+  document.getElementById("sub").textContent =
+    data.items.length + " traces · renderer: " + data.renderer + (data.renderer_note ? " (" + data.renderer_note + ")" : "") + " · built " + data.built;
+
+  const opts = { category: new Set(), source: new Set(), outcome: new Set() };
+  data.items.forEach((it) => { opts.category.add(it.category); opts.source.add(it.source); opts.outcome.add(it.outcome); });
+  for (const k of Object.keys(opts)) {
+    const s = document.getElementById("f-" + k);
+    [...opts[k]].sort().forEach((v) => { const o = el("option", "", v); o.value = v; s.appendChild(o); });
+    s.onchange = draw;
+  }
+
+  function card(it) {
+    const c = el("div", "card " + it.source);
+    const a = document.createElement("a"); a.href = it.dir + "/index.html";
+    if (it.has.thumb) { const img = document.createElement("img"); img.loading = "lazy"; img.src = it.dir + "/thumb.png"; img.alt = "final step of " + it.task; a.appendChild(img); }
+    c.appendChild(a);
+    const b = el("div", "body");
+    const badges = el("div", "badges");
+    badges.appendChild(el("span", "badge " + it.source, it.source));
+    badges.appendChild(el("span", "badge " + it.outcome, it.outcome + (it.reward != null ? " · " + Number(it.reward).toFixed(2) : "")));
+    badges.appendChild(el("span", "badge", it.steps + " steps"));
+    if (it.example) badges.appendChild(el("span", "badge example", "example"));
+    b.appendChild(badges);
+    if (it.model) b.appendChild(el("div", "model", it.model));
+    const links = el("div", "links");
+    links.appendChild(link(it.dir + "/index.html", "step viewer"));
+    if (it.has.mp4) links.appendChild(link(it.dir + "/video.mp4", "mp4"));
+    if (it.has.webm) links.appendChild(link(it.dir + "/video.webm", "webm"));
+    if (it.has.contact) links.appendChild(link(it.dir + "/contact.png", "contact sheet"));
+    if (it.frames) links.appendChild(link(it.dir + "/frames/0001.png", it.frames + " PNGs"));
+    b.appendChild(links);
+    c.appendChild(b);
+    return c;
+  }
+
+  function draw() {
+    const f = {};
+    for (const k of Object.keys(opts)) f[k] = document.getElementById("f-" + k).value;
+    const main = document.getElementById("main");
+    main.textContent = "";
+    const items = data.items.filter((it) => Object.keys(f).every((k) => !f[k] || it[k] === f[k]));
+    if (!items.length) { main.appendChild(el("div", "empty", "No traces match these filters.")); return; }
+    // group by task so a teacher trace and the rollouts on the same task sit together
+    const groups = new Map();
+    items.forEach((it) => { const k = it.category + "\u0000" + it.task; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
+    [...groups.keys()].sort().forEach((k) => {
+      const [cat, task] = k.split("\u0000");
+      const h = el("h2"); h.appendChild(el("span", "cat", cat)); h.appendChild(document.createTextNode(" · " + task));
+      main.appendChild(h);
+      const g = el("div", "grid");
+      groups.get(k).sort((a, b) => (a.source + a.outcome).localeCompare(b.source + b.outcome)).forEach((it) => g.appendChild(card(it)));
+      main.appendChild(g);
+    });
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

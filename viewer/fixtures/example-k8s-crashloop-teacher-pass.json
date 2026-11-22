@@ -1,0 +1,397 @@
+{
+  "task": {
+    "id": "k8s.crashloop-bad-config",
+    "family": "k8s",
+    "title": "k8s.crashloop-bad-config",
+    "difficulty": "medium",
+    "path": "",
+    "instruction": "The `orders-api` deployment in namespace `shop` on the local kind cluster is in CrashLoopBackOff. Find the root cause, fix it without changing the image, and leave the deployment Ready with /healthz returning ok."
+  },
+  "model": {
+    "provider": "hand_written",
+    "name": "teacher-model (example)",
+    "base_url": null,
+    "temperature": null,
+    "max_tokens": null
+  },
+  "env": {
+    "backend": "kind",
+    "image": null,
+    "cluster": "tb",
+    "namespace": null
+  },
+  "source": "teacher",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are pi, a coding agent. Tools: read, bash, edit, write."
+    },
+    {
+      "role": "user",
+      "content": "The `orders-api` deployment in namespace `shop` on the local kind cluster is in CrashLoopBackOff. Find the root cause, fix it without changing the image, and leave the deployment Ready with /healthz returning ok."
+    },
+    {
+      "role": "assistant",
+      "content": "Starting with pod state in the namespace.",
+      "tool_calls": [
+        {
+          "id": "c1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl get pods -n shop -o wide\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "NAME                          READY   STATUS             RESTARTS      AGE   IP           NODE\norders-api-6d9c7b8f5-xk2lq    0/1     CrashLoopBackOff   6 (12s ago)   9m    10.244.0.7   kind-control-plane\npostgres-0                    1/1     Running            0             9m    10.244.0.5   kind-control-plane",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "Only the API crashes; Postgres is up. Describing the pod for exit code and env.",
+      "tool_calls": [
+        {
+          "id": "c2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl describe pod -n shop orders-api-6d9c7b8f5-xk2lq\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c2",
+      "content": "Name:             orders-api-6d9c7b8f5-xk2lq\nNamespace:        shop\nStatus:           Running\nContainers:\n  api:\n    Image:          ghcr.io/example/orders-api:1.4.2\n    State:          Waiting\n      Reason:       CrashLoopBackOff\n    Last State:     Terminated\n      Reason:       Error\n      Exit Code:    1\n    Ready:          False\n    Restart Count:  6\n    Environment:\n      DATABASE_URL:   <set to the key 'DATABASE_URL' of config map 'orders-config'>\n      LOG_LEVEL:      info\nEvents:\n  Type     Reason     Age                  From     Message\n  ----     ------     ----                 ----     -------\n  Normal   Pulled     3m (x7 over 9m)      kubelet  Container image already present on machine\n  Warning  BackOff    12s (x38 over 8m)    kubelet  Back-off restarting failed container api",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "Exit code 1 with DATABASE_URL from a ConfigMap. The previous container's logs should say why.",
+      "tool_calls": [
+        {
+          "id": "c3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl logs -n shop orders-api-6d9c7b8f5-xk2lq --previous | tail -5\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c3",
+      "content": "2026-11-22T13:58:01Z INFO starting orders-api 1.4.2\n2026-11-22T13:58:01Z INFO connecting to database\n2026-11-22T13:58:06Z ERROR dial tcp: lookup postgres.default.svc on 10.96.0.10:53: no such host\n2026-11-22T13:58:06Z FATAL could not connect to database\n",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "It resolves `postgres.default.svc`, but Postgres lives in `shop`. Checking the ConfigMap and services.",
+      "tool_calls": [
+        {
+          "id": "c4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl get configmap orders-config -n shop -o jsonpath='{.data.DATABASE_URL}'; echo; kubectl get svc -n shop\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c4",
+      "content": "postgres://orders@postgres.default.svc:5432/orders\nNAME       TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE\npostgres   ClusterIP   10.96.41.200   <none>        5432/TCP   9m",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "Root cause: wrong namespace in DATABASE_URL. Patching the ConfigMap and restarting the deployment so the env is re-read.",
+      "tool_calls": [
+        {
+          "id": "c5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl patch configmap orders-config -n shop --type merge -p '{\\\"data\\\":{\\\"DATABASE_URL\\\":\\\"postgres://orders@postgres.shop.svc:5432/orders\\\"}}' && kubectl rollout restart deploy/orders-api -n shop && kubectl rollout status deploy/orders-api -n shop --timeout=90s\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c5",
+      "content": "configmap/orders-config patched\ndeployment.apps/orders-api restarted\nWaiting for deployment \"orders-api\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"orders-api\" successfully rolled out",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "c6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl get pods -n shop && kubectl exec -n shop deploy/orders-api -- wget -qO- localhost:8080/healthz\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c6",
+      "content": "NAME                          READY   STATUS    RESTARTS   AGE\norders-api-7f6b9d4c8-p9t2m    1/1     Running   0          21s\npostgres-0                    1/1     Running   0          10m\nok",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "Fixed. DATABASE_URL pointed at `postgres.default.svc`; it now points at `postgres.shop.svc`, the deployment rolled out and /healthz returns ok.",
+      "tool_calls": []
+    }
+  ],
+  "steps": [
+    {
+      "index": 0,
+      "t_start": 0.6,
+      "t_end": 2.1,
+      "assistant_text": "Starting with pod state in the namespace.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c1",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl get pods -n shop -o wide"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c1",
+          "output": "NAME                          READY   STATUS             RESTARTS      AGE   IP           NODE\norders-api-6d9c7b8f5-xk2lq    0/1     CrashLoopBackOff   6 (12s ago)   9m    10.244.0.7   kind-control-plane\npostgres-0                    1/1     Running            0             9m    10.244.0.5   kind-control-plane",
+          "exit_code": 0,
+          "duration_s": 0.6,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 1,
+      "t_start": 3.3,
+      "t_end": 4.8,
+      "assistant_text": "Only the API crashes; Postgres is up. Describing the pod for exit code and env.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c2",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl describe pod -n shop orders-api-6d9c7b8f5-xk2lq"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c2",
+          "output": "Name:             orders-api-6d9c7b8f5-xk2lq\nNamespace:        shop\nStatus:           Running\nContainers:\n  api:\n    Image:          ghcr.io/example/orders-api:1.4.2\n    State:          Waiting\n      Reason:       CrashLoopBackOff\n    Last State:     Terminated\n      Reason:       Error\n      Exit Code:    1\n    Ready:          False\n    Restart Count:  6\n    Environment:\n      DATABASE_URL:   <set to the key 'DATABASE_URL' of config map 'orders-config'>\n      LOG_LEVEL:      info\nEvents:\n  Type     Reason     Age                  From     Message\n  ----     ------     ----                 ----     -------\n  Normal   Pulled     3m (x7 over 9m)      kubelet  Container image already present on machine\n  Warning  BackOff    12s (x38 over 8m)    kubelet  Back-off restarting failed container api",
+          "exit_code": 0,
+          "duration_s": 1.2,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 2,
+      "t_start": 5.4,
+      "t_end": 6.9,
+      "assistant_text": "Exit code 1 with DATABASE_URL from a ConfigMap. The previous container's logs should say why.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c3",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl logs -n shop orders-api-6d9c7b8f5-xk2lq --previous | tail -5"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c3",
+          "output": "2026-11-22T13:58:01Z INFO starting orders-api 1.4.2\n2026-11-22T13:58:01Z INFO connecting to database\n2026-11-22T13:58:06Z ERROR dial tcp: lookup postgres.default.svc on 10.96.0.10:53: no such host\n2026-11-22T13:58:06Z FATAL could not connect to database\n",
+          "exit_code": 0,
+          "duration_s": 0.6,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 3,
+      "t_start": 7.4,
+      "t_end": 8.9,
+      "assistant_text": "It resolves `postgres.default.svc`, but Postgres lives in `shop`. Checking the ConfigMap and services.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c4",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl get configmap orders-config -n shop -o jsonpath='{.data.DATABASE_URL}'; echo; kubectl get svc -n shop"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c4",
+          "output": "postgres://orders@postgres.default.svc:5432/orders\nNAME       TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE\npostgres   ClusterIP   10.96.41.200   <none>        5432/TCP   9m",
+          "exit_code": 0,
+          "duration_s": 0.5,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 4,
+      "t_start": 9.4,
+      "t_end": 10.9,
+      "assistant_text": "Root cause: wrong namespace in DATABASE_URL. Patching the ConfigMap and restarting the deployment so the env is re-read.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c5",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl patch configmap orders-config -n shop --type merge -p '{\"data\":{\"DATABASE_URL\":\"postgres://orders@postgres.shop.svc:5432/orders\"}}' && kubectl rollout restart deploy/orders-api -n shop && kubectl rollout status deploy/orders-api -n shop --timeout=90s"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c5",
+          "output": "configmap/orders-config patched\ndeployment.apps/orders-api restarted\nWaiting for deployment \"orders-api\" rollout to finish: 0 of 1 updated replicas are available...\ndeployment \"orders-api\" successfully rolled out",
+          "exit_code": 0,
+          "duration_s": 0.5,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 5,
+      "t_start": 11.4,
+      "t_end": 12.9,
+      "assistant_text": "",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c6",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl get pods -n shop && kubectl exec -n shop deploy/orders-api -- wget -qO- localhost:8080/healthz"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c6",
+          "output": "NAME                          READY   STATUS    RESTARTS   AGE\norders-api-7f6b9d4c8-p9t2m    1/1     Running   0          21s\npostgres-0                    1/1     Running   0          10m\nok",
+          "exit_code": 0,
+          "duration_s": 0.5,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 6,
+      "t_start": 12.9,
+      "t_end": 14.4,
+      "assistant_text": "Fixed. DATABASE_URL pointed at `postgres.default.svc`; it now points at `postgres.shop.svc`, the deployment rolled out and /healthz returns ok.",
+      "reasoning": null,
+      "tool_calls": [],
+      "tool_results": [],
+      "finish_reason": "stop",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  ],
+  "verifier": {
+    "passed": true,
+    "reward": 1.0,
+    "output": "check deployment ready ......... ok\ncheck image unchanged .......... ok\ncheck /healthz == ok ........... ok\nreward=1.0",
+    "duration_s": 2.0,
+    "error": null
+  },
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0
+  },
+  "monitor": [
+    {
+      "phase": "before",
+      "findings": [
+        {
+          "severity": "critical",
+          "object": "pod/orders-api-6d9c7b8f5-xk2lq",
+          "message": "CrashLoopBackOff, 6 restarts, last exit code 1"
+        },
+        {
+          "severity": "info",
+          "object": "statefulset/postgres",
+          "message": "1/1 ready"
+        }
+      ],
+      "summary": "orders-api is crash-looping on startup; postgres is healthy. (hand-written example summary)",
+      "summarizer": "rules",
+      "expected_signals_hit": [
+        "CrashLoopBackOff"
+      ],
+      "expected_signals_missed": []
+    },
+    {
+      "phase": "after",
+      "findings": [],
+      "summary": "No problems found in namespace shop.",
+      "summarizer": "rules",
+      "expected_signals_hit": [],
+      "expected_signals_missed": []
+    }
+  ],
+  "tokens": null,
+  "stop_reason": "completed",
+  "wall_time_s": 14.4,
+  "id": "example-k8s-crashloop-teacher-pass",
+  "created_at": 1795363200.0,
+  "schema_version": 1,
+  "notes": "HAND-WRITTEN example for the trace viewer. Not model output; never include in SFT data."
+}
