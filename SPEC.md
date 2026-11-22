@@ -1,9 +1,11 @@
-# SPEC: Port the Pi coevolution pipeline to a hosted training API (Baseten Loops, Tinker as an option)
+# SPEC: Port the Pi coevolution pipeline to a hosted training API (Inkling 2 Mini on Tinker; Baseten Loops as an option)
 
-Status: draft, not implemented. This document is the build spec for moving the RL loop in this
-repo off local vLLM + Colab QLoRA and onto a hosted LoRA training/sampling API, and for fixing the
-nine open findings from the Copilot review of PR #1. Nothing in the existing code changes until a
-section below is implemented and its acceptance checks pass.
+Status: draft. This document is the build spec for moving the RL loop in this repo off local
+vLLM + Colab QLoRA and onto a hosted LoRA training/sampling API, and for fixing the nine open
+findings from the Copilot review of PR #1. The primary RL target is Inkling 2 Mini on Tinker, and
+Qwen3.8-27B is the baseline it is measured against (section 1.2). The Copilot fixes are in PR #5;
+the Tinker backend, the Inkling shim and their tests are on branch `claude/inkling-tinker-port`,
+stacked on PR #5. Nothing has run against a hosted service yet.
 
 Docs read on 2026-11-22 (re-check before building; hosted model lists change often):
 
@@ -18,6 +20,8 @@ Docs read on 2026-11-22 (re-check before building; hosted model lists change oft
 - Inkling-Small model card: https://huggingface.co/thinkingmachines/Inkling-Small
 - Qwen3.6-27B model card: https://huggingface.co/Qwen/Qwen3.6-27B
 - Qwen3.6-35B-A3B release post: https://www.alibabacloud.com/blog/qwen3-6-35b-a3b-agentic-coding-power-now-open-to-all_603043
+- tml-renderers (Inkling chat and tool-call rendering): https://tinker-docs.thinkingmachines.ai/cookbook/inkling/tml-renderers/
+- Tinker cookbook, Inkling: https://tinker-docs.thinkingmachines.ai/cookbook/inkling/
 
 ---
 
@@ -33,68 +37,80 @@ API, so that no local GPU, Colab runtime or vLLM process is needed.
 
 | Role | Service | Base model | Why |
 |---|---|---|---|
-| Primary | Baseten Loops | `Qwen/Qwen3.8-27B` | Listed on the Loops supported-models page (dedicated only, 262,144 max sequence length). Same model the current recipe targets. |
-| First fallback | Baseten Loops | `Qwen/Qwen3.6-27B` | Dense, same shape and tool-call format as Qwen3.8-27B, so the shim and recipe carry over unchanged and results compare cleanly. See 1.2.2. |
-| Additional option | Tinker | Inkling 2 Mini (exact Tinker model ID to confirm) | Best published SWE numbers in this size class, measured in the pi harness, and on a second platform. MoE and not yet listed by Tinker, so it ranks behind the dense fallback. See 1.2.3. |
-| Smoke and fast iteration | Baseten Loops | `Qwen/Qwen3.6-35B-A3B` | MoE with 3B active, and the only Qwen 3.x model Loops offers serverless, so pipeline test runs bill tokens rather than idle GPU time. Not a training target. |
+| Primary RL target | Tinker | Inkling 2 Mini (exact Tinker model ID confirmed by `scripts/tinker_preflight.py`) | Best published SWE numbers in this size class, with Terminal-Bench measured in the pi harness this repo uses. 3.4B active parameters make it far cheaper per token to sample and train than a dense 27B, and it runs on Tinker credits. See 1.2.3. |
+| Baseline | Local vLLM recipe (or Baseten Loops, dedicated, for a hosted comparison) | `Qwen/Qwen3.8-27B` | The model the existing recipe targets. Every Inkling result is compared against it on the same tasks and reward. |
+| Fallback | Baseten Loops | `Qwen/Qwen3.6-27B` | Dense, same shape and tool-call format as Qwen3.8-27B. Used if Inkling 2 Mini fails the gates in 1.2.3 or 4.3. See 1.2.2. |
+| Smoke and fast iteration | Baseten Loops | `Qwen/Qwen3.6-35B-A3B` | MoE with 3B active, and the only Qwen 3.x model Loops offers serverless. Not a training target. |
 
-Qwen3-32B on Tinker was considered and rejected as the fallback: it is the previous generation
-and too weak on SWE-style work for this recipe.
+Qwen3-32B on Tinker was considered and rejected: it is the previous generation and too weak on
+SWE-style work for this recipe.
 
-#### 1.2.1 Fallback candidates
+#### 1.2.1 Candidates
 
 Numbers are vendor-reported, from each model's own page, on different agent scaffolds. Use them
 to rank, not to predict this pipeline's reward.
 
 | Model | Platform | Type | SWE-bench Verified | SWE-bench Pro | Terminal-Bench | Source |
 |---|---|---|---|---|---|---|
-| Qwen3.8-27B (primary, for reference) | Loops (dedicated) | 27B | 77.8% (bash only) | 73.8% (Pro v2 Hard) | 73.0% (v2.1) | Inkling 2 Mini post, comparison table |
-| Inkling 2 Mini | Tinker | MoE, 26.4B total, 3.4B active, looped layers, ~20 GB | 79.2% (bash only) | 77.9% (Pro v2 Hard) | 71.6% (v2.1, in pi v0.83.0) | Inkling 2 Mini post |
+| Qwen3.8-27B (baseline) | Loops (dedicated) | 27B | 77.8% (bash only) | 73.8% (Pro v2 Hard) | 73.0% (v2.1) | Inkling 2 Mini post, comparison table |
+| Inkling 2 Mini (primary) | Tinker | MoE, 26.4B total, 3.4B active, looped layers, ~20 GB | 79.2% (bash only) | 77.9% (Pro v2 Hard) | 71.6% (v2.1, in pi v0.83.0) | Inkling 2 Mini post |
 | Inkling-Small | Tinker | MoE, 276B total, 12B active | 80.2% | 55.9% (public) | 64.7% (v2.1) | Inkling-Small model card |
 | Inkling | Tinker | MoE, 975B total, 41B active | 77.6% | 54.3% (public) | 63.8% (v2.1) | Introducing Inkling post |
 | Qwen3.6-27B | Loops (dedicated) | 27B dense (Gated DeltaNet + attention, no experts) | 77.2% | 53.5% | 59.3% (v2.0) | Qwen3.6-27B model card |
 | Qwen3.6-35B-A3B | Loops (serverless and dedicated) | MoE, 35B total, 3B active | 73.4% | 49.5% | 51.5% (v2.0) | Qwen3.6-35B-A3B release post |
 | Qwen3.5-27B | Loops (dedicated) | 27B | not checked | not checked | not checked | — |
 
-#### 1.2.2 Why the first fallback is dense
+#### 1.2.2 What an MoE primary costs, and why the fallback is dense
 
 - **RL on MoE is touchier.** The router can pick different experts in the sampler than in the
   trainer for the same tokens, so importance ratios drift even when the weights have not changed.
-  The 4.3 logprob check catches this, but a dense model avoids it.
+  Inkling 2 Mini also runs its middle layers three times per token. The 4.3 logprob check is the
+  gate for both, and it runs before the first training step of every fresh run.
 - **LoRA support on experts varies by platform.** Whether adapters cover expert weights, shared
   experts only, or attention only differs between services, which changes what is being trained.
-- **Dense keeps the comparison clean.** Qwen3.6-27B has the same shape as Qwen3.8-27B, so a gap in
-  results points at the model rather than the architecture or the platform.
+  Tinker does not document this for Inkling.
+- **A dense fallback keeps the comparison clean.** Qwen3.6-27B has the same shape as the
+  Qwen3.8-27B baseline, so if Inkling fails its gates, a gap in results still points at the model
+  rather than the architecture or the platform.
 
-Qwen3.6-35B-A3B stays in the plan for smoke runs and fast iteration on the pipeline itself, where
-cheap serverless sampling matters more than a clean RL signal.
+Qwen3.6-35B-A3B stays in the plan for smoke runs of the Loops path, where cheap serverless sampling
+matters more than a clean RL signal.
 
-#### 1.2.3 Inkling 2 Mini as an additional option
+#### 1.2.3 Inkling 2 Mini as the primary target
 
-Why it is worth keeping:
+Why it leads:
 
 - Its published SWE-bench Verified and Pro numbers beat Qwen3.8-27B in the same table, and its
-  Terminal-Bench number was measured in the pi harness this repo uses.
+  Terminal-Bench number was measured in the pi harness.
 - At 3.4B active parameters it is much cheaper per token to sample and train than a dense 27B.
-- It is on Tinker, so it hedges against a Loops capacity, access or billing problem.
+  The rates quoted on 2026-11-22 for 64K context were $0.15 prefill, $0.50 sample and $0.75 train
+  per 1M tokens, against $5.60 sample and $4.10 train for Qwen3.8-27B. Re-check them on Tinker's
+  pricing page before a run.
+- It trains on Tinker, where the project has credits, and needs no dedicated GPU deployment.
+- Its loop count is fixed at three passes, so sampling and scoring use the same computation. The
+  variable-loop research checkpoint (`thinkingmachines/TML-d24-varloop-research`) is not on Tinker
+  and is out of scope.
 
-Why it ranks behind Qwen3.6-27B: it is an MoE (see 1.2.2), and Tinker has not listed it yet.
+Gates before the first training step (`scripts/tinker_preflight.py`, then 4.3):
 
-What must be confirmed before using it (part of the smoke gate in 10.2):
+1. It was released on 2026-11-20 and is not in the Tinker model-lineup doc or the cookbook's list
+   of trainable Inkling models (Inkling-2-Small, Inkling, Inkling-Small). The launch post says it
+   can be fine-tuned on Tinker. The preflight asks Tinker's capabilities endpoint, which needs no
+   session, for the exact model ID and its `trainable` flag; put that ID in
+   `configs/hosted_tinker_inkling2_mini.yaml`.
+2. `scripts/tinker_preflight.py --check-lora` creates and closes a LoRA training client on it, with
+   no tokens sampled or trained. Which weights the LoRA covers is still undocumented.
+3. Its chat and tool-call format is its own. The shim renders and parses it only through
+   tml-renderers' `Inkling2` renderer (section 3), never a hand-written parser. tml-renderers 0.4.2
+   documents `Inkling2` for Inkling 2 Small; Mini is assumed to share it until the preflight's
+   render check and the 4.3 check pass.
+4. The 4.3 logprob agreement check passes on it.
 
-1. It was released on 2026-11-20 and is not yet in the Tinker model-lineup doc (which also omits
-   the earlier Inkling models, so the doc is stale). Get its exact model ID from Tinker.
-2. The post says it is available on Tinker "for inference and customization". Confirm that
-   `create_lora_training_client` accepts it, which weights the LoRA covers, and that the
-   `importance_sampling` / `ppo` losses work.
-3. It uses its own chat template and tool-call format, not Qwen's `qwen3_xml`. The shim's renderer
-   and tool-call parser (section 3) must be per model family.
-4. It is an MoE and a looped transformer (middle layers run three times per token). Run the 4.3
-   logprob check on it specifically.
+If any gate fails, fall back to Qwen3.6-27B on Loops (1.2.2).
 
 Notes that affect cost and planning:
 
-- Qwen3.8-27B on Loops is **dedicated only**, which bills GPU time while the run is active. The
+- Qwen3.8-27B and Qwen3.6-27B on Loops are **dedicated only**, which bills GPU time while the run is active. The
   Loops reference warns that closing a Python client does not deactivate the run. Section 10
   requires an explicit teardown and a spend cap.
 - Workspace access varies. Before the first run, query the Loops capabilities endpoint for
@@ -177,8 +193,10 @@ trainable completion tokens, the sampling logprob for each trainable position an
 
 ### 2.2 Implementations
 
-- `backends/loops.py`: Baseten Loops via `baseten.loops`, auth from `BASETEN_API_KEY`.
-- `backends/tinker.py`: Tinker via the `tinker` SDK, auth from `TINKER_API_KEY`.
+- `backends/tinker.py`: Tinker via the `tinker` SDK, auth from `TINKER_API_KEY`. Built first, for
+  the primary target.
+- `backends/loops.py`: Baseten Loops via `baseten.loops`, auth from `BASETEN_API_KEY`. Needed only
+  for the fallback, the smoke model or a hosted baseline.
 
 Each backend also names a **model family** (`qwen3` or `inkling`) that selects the chat-template
 renderer and tool-call parser the shim uses (section 3).
@@ -194,9 +212,9 @@ Both are thin. Each must:
 
 ### 2.3 Config
 
-Add `configs/hosted_loops_qwen38.yaml`, `configs/hosted_loops_qwen36_27b.yaml` and
-`configs/hosted_loops_qwen36_35b_a3b_smoke.yaml` (plus `configs/hosted_tinker_inkling2_mini.yaml` if that
-option is used), each with a new
+Add `configs/hosted_tinker_inkling2_mini.yaml` for the primary target, and
+`configs/hosted_loops_qwen36_27b.yaml`, `configs/hosted_loops_qwen36_35b_a3b_smoke.yaml` and
+`configs/hosted_loops_qwen38.yaml` when those paths are used, each with a new
 `backend:` block (`kind: loops|tinker`, `base_model`, `lora_rank`, `max_seq_len`,
 `spend_cap_usd`, `deployment: dedicated|serverless`, `model_family: qwen3|inkling`). Keep the existing `harness`, `reward`,
 `dataset` and `coevolution` blocks. Drop the `model.vllm_*` keys and `coevolution.drive_root`.
@@ -220,13 +238,17 @@ and session bookkeeping; replace `_extract_vllm_tokens_and_logprobs` and the ups
 For each `POST /v1/chat/completions`:
 
 1. Read the session id from the bearer token (unchanged from today).
-2. Render the messages and tool schema to tokens with the backend tokenizer's chat template,
-   `enable_thinking=False`, and `add_generation_prompt=True`. The rendered prompt tokens are the
-   ground truth; never re-tokenize text later.
+2. Render the messages and tool schema to tokens with the model family's renderer. For Inkling,
+   that is tml-renderers' `Inkling2` renderer, fed Pi's OpenAI-shaped messages and tools through
+   `chat.OpenAIMessage.from_openai_chat_dicts`, with the configured `reasoning_effort` (default
+   low). For Qwen, it is the tokenizer's chat template with `enable_thinking=False` and
+   `add_generation_prompt=True`. The rendered prompt tokens are the ground truth; never
+   re-tokenize text later.
 3. Call `Sampler.sample(prompt_tokens, params, n=1)` with the parameters from section 4.
-4. Decode the completion and parse tool calls into OpenAI `tool_calls` with the parser for the
-   configured model family (Qwen uses the `qwen3_xml` format in the current recipe; Inkling uses
-   its own format).
+4. Parse the completion tokens into an OpenAI assistant message with `tool_calls`, using the
+   parser for the configured model family. For Inkling, that is the parser `Inkling2` returns with
+   the rendered prompt; a parse error is recorded on the turn, never patched by hand. Qwen uses the
+   `qwen3_xml` format in the current recipe.
 5. Screen each tool call with the guard (section 8). Blocked calls are replaced with a text refusal,
    as today.
 6. Record a `CapturedTurn` with `prompt_token_ids`, `completion_token_ids`, `per_token_logps`,
@@ -274,7 +296,9 @@ have not changed, so the PPO ratio is not 1 at step zero and clipping acts on no
 3. **No truncation in training.** A turn that does not fit `max_seq_len` is dropped from training
    and counted. It is never left-truncated (today's `load_training_turns` does this, which changes
    the conditioning context the old logprobs were computed under).
-4. **Thinking stays off** (`enable_thinking=False`), matching the current recipe.
+4. **Thinking stays minimal.** Qwen runs with `enable_thinking=False`, as in the current recipe.
+   Inkling runs at `reasoning_effort: low`, rendered as a system-authored thinking-effort message.
+   Raise it only as a deliberate experiment, since it changes rollout length and cost.
 
 ### 4.3 Logprob agreement check (required before any training step)
 
@@ -449,8 +473,8 @@ Extend `tests/` with:
 
 ### 10.2 Smoke run (hosted, small model)
 
-On `Qwen/Qwen3.6-35B-A3B` (Loops serverless) for the pipeline itself, then on `Qwen/Qwen3.6-27B`
-before relying on it as the fallback, and on Inkling 2 Mini (Tinker) only if it will be used:
+On Inkling 2 Mini (Tinker), the primary target, after the gates in 1.2.3. Repeat on
+`Qwen/Qwen3.6-27B` (Loops) only before relying on it as the fallback:
 
 1. The logprob agreement check in 4.3 passes.
 2. One round over all four tasks completes end to end: rollouts, grading, one `train_step`, sampler
@@ -461,8 +485,9 @@ before relying on it as the fallback, and on Inkling 2 Mini (Tinker) only if it 
 
 ### 10.3 Full run gate
 
-Move to `Qwen/Qwen3.8-27B` on Loops (or the fallback in 1.2) only after 10.1 and 10.2 pass.
-The first full round repeats the 4.3 check.
+Start full Inkling 2 Mini runs only after 10.1 and 10.2 pass, with `backend.spend_cap_usd` set.
+The first full round repeats the 4.3 check. Compare each run's per-task rewards with the
+Qwen3.8-27B baseline on the same tasks and reward config.
 
 ### 10.4 Spend controls
 
@@ -495,9 +520,12 @@ still matters on the hosted path.
 
 ## 12. Suggested build order
 
-1. Section 9 (one-line task fix) and section 8 (packaging). Small, independent.
-2. Section 2 with the fake backend, then section 3 against the fake backend.
-3. Sections 6 and 7 against the fake backend, with the unit tests in 10.1.
-4. Section 5 (Docker sandbox) and its tests.
-5. A real backend implementation, then the smoke run in 10.2.
+1. Section 9 (one-line task fix) and section 8 (packaging). Done in PR #5.
+2. Sections 6 and 7 with their unit tests in 10.1, against fakes. Done in PR #5.
+3. Section 2 with the Tinker backend, then section 3 with the Inkling renderer, both against
+   fakes. Done on branch `claude/inkling-tinker-port`; the real SDKs are not yet exercised.
+4. Section 5 (Docker sandbox). The `docker` rollout mode is in PR #5; the separate grading
+   container and network allowlist are not built yet.
+5. The gates in 1.2.3 and the 4.3 check with a real key, then the smoke run in 10.2.
 6. The full run gate in 10.3.
+7. The Loops backend, only if the fallback, the smoke model or a hosted baseline is needed.
