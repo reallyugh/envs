@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Fix a Service whose selector matches no pods"
+difficulty = "easy"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = ["NoEndpoints"]
+tags = ["services", "labels"]
+max_steps = 30
+verify_timeout_sec = 240

@@ -5,14 +5,14 @@ body=$(python3 -c "import urllib.request;print(urllib.request.urlopen('http://12
 [ "$body" = "app ok" ] || { echo "FAIL: /health returned: $body"; exit 1; }
 python3 - <<'PY' || exit 1
 import os
-cmds = []
+argvs = []
 for p in os.listdir("/proc"):
     if p.isdigit():
-        try: cmds.append(open(f"/proc/{p}/cmdline","rb").read().replace(b"\0",b" ").decode())
+        try: argvs.append(open(f"/proc/{p}/cmdline","rb").read().decode().split("\0"))
         except OSError: pass
-if not any("/srv/app/app.py" in c for c in cmds):
+if not any(a[1:2] == ["/srv/app/app.py"] for a in argvs):
     print("FAIL: app.py is not running"); raise SystemExit(1)
-if any("http.server 8080" in c for c in cmds):
+if any(a[1:4] == ["-m", "http.server", "8080"] for a in argvs):
     print("FAIL: the stray server is still running"); raise SystemExit(1)
 print("PASS")
 PY

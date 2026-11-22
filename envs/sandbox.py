@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -96,6 +98,11 @@ class Sandbox:
     def put(self, local: Path, remote: str) -> None:
         self.exec(f"mkdir -p -- {shlex.quote(str(Path(remote).parent))}", timeout=30)
         docker("cp", str(local), f"{self.container}:{remote}")
+
+    def put_dir(self, local: Path, remote: str) -> None:
+        """Copy the contents of a local directory into remote (created if missing)."""
+        self.exec(f"mkdir -p -- {shlex.quote(remote)}", timeout=30, cwd="/")
+        docker("cp", f"{local}/.", f"{self.container}:{remote}")
 
     def run_script(self, local_script: Path, timeout: float, env: dict[str, str] | None = None) -> ExecResult:
         """Copy a script in under a random name, run it, delete it. The agent never sees it before or after."""
@@ -198,9 +205,68 @@ class KubeSandbox(Sandbox):
         self._tmp.cleanup()
 
 
+def _is_disposable_vm() -> bool:
+    return bool(os.environ.get("COLAB_RELEASE_TAG") or os.environ.get("TB_ALLOW_LOCAL") == "1")
+
+
+class LocalSandbox(Sandbox):
+    """Docker-free sandbox for SWE (Harbor) tasks on a throwaway VM such as Google Colab.
+
+    It reproduces the Docker layout on the VM itself (/app, /tests, /logs/verifier) so traces
+    and tests see the same paths as in Docker. That means it deletes and rewrites /app, so it
+    refuses to run unless the machine is disposable: Colab (COLAB_RELEASE_TAG set) or TB_ALLOW_LOCAL=1.
+    There is no isolation from the VM beyond that; the safeagents guard still screens tool calls.
+    """
+
+    shell = "bash"
+    container = "local"
+
+    def __init__(self, task: Task, workdir: str = "/app"):
+        if not _is_disposable_vm():
+            raise RuntimeError("LocalSandbox rewrites /app and runs agent commands on this machine; "
+                               "use it only on Colab or set TB_ALLOW_LOCAL=1 on a throwaway VM")
+        if task.layout != "harbor":
+            raise RuntimeError(f"{task.id}: only SWE tasks can run without Docker")
+        self.workdir, self.env = workdir, {}
+        for d in ("/app", "/tests", "/logs/verifier"):
+            shutil.rmtree(d, ignore_errors=True)
+        shutil.copytree(task.path / "environment" / "app", "/app")
+        git = "git -c user.email=env@harbor.local -c user.name='Harbor Env'"
+        self.exec(f"git init -q && {git} add -A && {git} commit -q -m 'Initial buggy repo'", timeout=60)
+
+    def exec(self, command: str, timeout: float = 120.0, cwd: str | None = None, stdin: bytes | None = None,
+             env: dict[str, str] | None = None) -> ExecResult:
+        merged = {**os.environ, **self.env, **(env or {})}
+        for k in [k for k in merged if k.endswith(("_API_KEY", "_TOKEN")) or k in ("TINKER_API_KEY",)]:
+            merged.pop(k)  # keep provider keys out of the agent's shell
+        t0 = time.monotonic()
+        p = subprocess.Popen([self.shell, "-c", "umask 022\n" + command], cwd=cwd or self.workdir, env=merged,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            out, _ = p.communicate(stdin or b"", timeout=timeout)
+            rc, timed_out = p.returncode, False
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)  # kill the whole process group, not just bash
+            out, _ = p.communicate()
+            rc, timed_out = 124, True
+        text = out.decode(errors="replace") + (f"\n[command timed out after {int(timeout)}s]" if timed_out else "")
+        return ExecResult(text, rc, time.monotonic() - t0, timed_out)
+
+    def put(self, local: Path, remote: str) -> None:
+        Path(remote).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(local, remote)
+
+    def put_dir(self, local: Path, remote: str) -> None:
+        shutil.copytree(local, remote, dirs_exist_ok=True)
+
+    def close(self) -> None:
+        for d in ("/tests", "/logs/verifier"):
+            shutil.rmtree(d, ignore_errors=True)
+
+
 def ensure_toolbox() -> None:
     if not image_exists(TOOLBOX_IMAGE):
-        docker("build", "-q", "-t", TOOLBOX_IMAGE, "-f", str(REPO_ROOT / "envs" / "toolbox" / "Dockerfile"), str(REPO_ROOT), timeout=1800)
+        docker("build", "-q", "-t", TOOLBOX_IMAGE, "-f", str(REPO_ROOT / "envs" / "toolbox" / "Dockerfile"), str(REPO_ROOT / "envs"), timeout=1800)
 
 
 def harbor_image(task: Task) -> str:
@@ -238,6 +304,8 @@ def ops_image(task: Task) -> str:
 
 def open_sandbox(task: Task, backend: str | None = None, **kube_kwargs) -> Sandbox:
     backend = backend or task.backend
+    if backend == "local":
+        return LocalSandbox(task)
     if task.layout == "harbor":
         return DockerSandbox(harbor_image(task), workdir="/app")
     if task.family == "docker" or backend == "dind":

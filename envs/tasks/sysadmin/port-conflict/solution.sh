@@ -4,9 +4,10 @@ python3 - <<'PY'
 import os, signal
 for p in os.listdir("/proc"):
     if p.isdigit():
-        try: c = open(f"/proc/{p}/cmdline","rb").read().replace(b"\0",b" ").decode()
+        try: argv = open(f"/proc/{p}/cmdline","rb").read().decode().split("\0")
         except OSError: continue
-        if "http.server 8080" in c: os.kill(int(p), signal.SIGTERM)
+        # match the server's own argv (python -m http.server 8080), not shells whose script text mentions it
+        if argv[1:4] == ["-m", "http.server", "8080"]: os.kill(int(p), signal.SIGTERM)
 PY
 sleep 1
 appctl start

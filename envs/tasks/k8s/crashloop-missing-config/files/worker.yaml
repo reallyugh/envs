@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: worker-config}
+data:
+  queue_url: "amqp://queue.internal:5672/jobs"
+  log_level: "info"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker, labels: {app: worker}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      containers:
+      - name: worker
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "test -n \"$QUEUE_URL\" || { echo 'fatal: QUEUE_URL is not set' >&2; exit 1; }; echo \"worker connected to $QUEUE_URL\"; touch /tmp/ready; exec sleep 3600"]
+        env:
+        - name: QUEUE_URL
+          valueFrom: {configMapKeyRef: {name: worker-config, key: QUEUE_URL, optional: true}}
+        - name: LOG_LEVEL
+          valueFrom: {configMapKeyRef: {name: worker-config, key: log_level}}
+        readinessProbe:
+          exec: {command: ["test", "-f", "/tmp/ready"]}
+          periodSeconds: 2

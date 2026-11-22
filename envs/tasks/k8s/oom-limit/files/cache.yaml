@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cache, labels: {app: cache}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cache}}
+  template:
+    metadata: {labels: {app: cache}}
+    spec:
+      containers:
+      - name: cache
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        # Warms a 48 MiB buffer every few seconds (dd allocates bs bytes).
+        command: ["sh", "-c", "while true; do dd if=/dev/zero of=/dev/null bs=48M count=1 2>/dev/null && touch /tmp/ok; sleep 3; done"]
+        resources:
+          requests: {memory: 16Mi, cpu: 10m}
+          limits: {memory: 32Mi}
+        readinessProbe:
+          exec: {command: ["test", "-f", "/tmp/ok"]}
+          periodSeconds: 2

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shlex
 import subprocess
 import sys
 import time
@@ -21,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from envs import taskfmt
-from envs.sandbox import Sandbox, docker, open_sandbox
+from envs.sandbox import Sandbox, open_sandbox
 from envs.taskfmt import Task
 
 
@@ -41,7 +40,7 @@ def prepare(task: Task, sb: Sandbox, timeout: float = 300) -> None:
     files = task.path / "files"
     if files.is_dir():
         sb.exec("mkdir -p /task", timeout=30)
-        docker("cp", f"{files}/.", f"{sb.container}:/task")
+        sb.put_dir(files, "/task")
     r = sb.run_script(task.path / "setup.sh", timeout=timeout)
     if r.exit_code != 0:
         raise RuntimeError(f"setup.sh failed for {task.id} (rc={r.exit_code}):\n{r.output[-3000:]}")
@@ -51,7 +50,7 @@ def verify(task: Task, sb: Sandbox) -> Verdict:
     t0 = time.monotonic()
     if task.layout == "harbor":
         sb.exec("rm -rf /tests && mkdir -p /tests /logs/verifier && rm -f /logs/verifier/reward.txt", timeout=30)
-        docker("cp", f"{task.path / 'tests'}/.", f"{sb.container}:/tests")
+        sb.put_dir(task.path / "tests", "/tests")
         r = sb.exec("bash /tests/test.sh", timeout=task.verify_timeout_s, cwd="/app")
         reward_txt, rc = sb.read_file("/logs/verifier/reward.txt")
         sb.exec("rm -rf /tests", timeout=30)
@@ -81,8 +80,6 @@ def validate(task: Task, backend: str | None = None, **kw) -> dict:
             out["noop_fails"] = not verify(task, sb).passed
         with open_sandbox(task, backend, **kw) as sb:
             prepare(task, sb)
-            if task.layout == "harbor":
-                sb.exec("cd /app", timeout=10)
             apply_oracle(task, sb)
             v = verify(task, sb)
             out["oracle_passes"] = v.passed
@@ -108,7 +105,7 @@ def kube_kwargs(a: argparse.Namespace) -> dict:
 
 
 def add_backend_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--backend", choices=["docker", "dind", "kind", "kubeconfig"], help="override the task's backend (k8s: kind or kubeconfig)")
+    p.add_argument("--backend", choices=["docker", "dind", "kind", "kubeconfig", "local"], help="override the task's backend (k8s: kind or kubeconfig)")
     p.add_argument("--kind-name", default="tb")
     p.add_argument("--kubeconfig")
     p.add_argument("--context", help="kube context, e.g. colima or k3s-default")
