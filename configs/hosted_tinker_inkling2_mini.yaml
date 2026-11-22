@@ -1,0 +1,81 @@
+# Hosted RL recipe: Inkling 2 Mini on Tinker + Earendil minimal Pi harness (SPEC.md sections 1.2, 2.3).
+#
+# Run order:
+#   1. python scripts/tinker_preflight.py --config configs/hosted_tinker_inkling2_mini.yaml
+#      (free: lists Tinker's models, confirms the model ID below is trainable, renders offline)
+#   2. python scripts/check_logprob_agreement.py --config configs/hosted_tinker_inkling2_mini.yaml --confirm
+#      (small paid sampling check, SPEC.md 4.3; must pass before any training step)
+#   3. python scripts/hosted_rl_loop.py --config configs/hosted_tinker_inkling2_mini.yaml
+#
+# Needs TINKER_API_KEY in the driver's environment. Rollout containers never see it (SPEC.md 5.2).
+
+backend:
+  kind: "tinker"
+  # Placeholder in Hugging Face naming. Tinker's docs did not list Inkling 2 Mini on 2026-11-22;
+  # the preflight prints the exact ID Tinker reports. Replace this line with it.
+  base_model: "thinkingmachines/Inkling-2-Mini"
+  model_family: "inkling"
+  lora_rank: 32
+  # Which weights LoRA covers on Inkling's experts and shared looped layers is undocumented.
+  train_mlp: true
+  train_attn: true
+  train_unembed: true
+  max_seq_len: 65536
+  spend_cap_usd: 5.0
+  # USD per 1M tokens, used only for the driver's own spend estimate. These are the 64K-context
+  # rates quoted for Inkling 2 Mini on 2026-11-22; confirm them on Tinker's pricing page before a run.
+  prices_per_m_tokens:
+    prefill: 0.15
+    sample: 0.50
+    train: 0.75
+
+model:
+  # Inkling's reasoning effort, rendered by tml-renderers as a system-authored ThinkingEffort
+  # message. Named levels map to our own floats (low=0.2, medium=0.5, high=0.8); a float in [0, 1]
+  # also works. "low" mirrors the Qwen recipe, which ran with thinking off.
+  reasoning_effort: "low"
+  served_model_id: "inkling2-mini-pi"
+
+harness:
+  name: "pi"
+  package: "@earendil-works/pi-coding-agent"
+  version: "1.5.2"
+  api_dialect: "openai-completions"
+  sandbox: "docker" # required on the hosted path; colab_local is refused (SPEC.md 5.2)
+  agent_image: "pi-rl-base:1.5.2"
+  agent_step_limit: 30
+  agent_timeout_sec: 600.0
+  local_safeagents_plugin: "safeagents/pi_rl_guard.py:checks"
+
+grpo:
+  num_generations: 4
+  max_concurrent_rollouts: 4
+  loss: "ppo" # Tinker fixes the PPO clip at 0.2
+  learning_rate: 2.0e-5
+  temperature: 1.0 # SPEC.md 4.2: hosted losses compare against the raw distribution
+  top_p: 1.0
+  max_completion_tokens: 8192
+  kl_beta: 0.0
+
+logprob_check:
+  samples: 16
+  max_tokens: 256
+  mean_abs_tol_nats: 0.02
+  max_abs_tol_nats: 0.5
+
+reward:
+  w_tool_efficiency: 0.1
+  tool_budget: 30.0
+  min_correctness_for_bonus: 1.0
+
+dataset:
+  local_tasks_dir: "tasks"
+  max_tasks_per_repo: 40
+  interleave_by_family: true
+
+coevolution:
+  rounds: 2
+  qualification_attempts: 4
+  min_solve_rate: 0.01
+  max_solve_rate: 0.99
+  min_frontier_tasks: 2

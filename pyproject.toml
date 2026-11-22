@@ -35,6 +35,11 @@ safeagents = [
     "safeagents",
     "atif-scan",
 ]
+tinker = [
+    # Versions read on 2026-11-22. tml-renderers needs PyTorch 2.11 or newer.
+    "tinker==0.39.2",
+    "tml-renderers==0.4.2",
+]
 dev = [
     "pytest>=8.0",
 ]

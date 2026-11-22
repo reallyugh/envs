@@ -10,6 +10,8 @@ Sits transparently between Earendil's minimal `pi` CLI (`api: "openai-completion
      to Pi; blocked calls are replaced with a plain-text refusal so Pi never executes them.
   4. Supports both non-streaming JSON and OpenAI SSE streaming (`"stream": true`), holding tool
      calls until arguments are complete before forwarding.
+  5. Optionally replaces the vLLM HTTP upstream with an in-process callable (`upstream=`), such as
+     `pi_coevolve.shim.HostedChatUpstream` for hosted samplers (SPEC.md section 3).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Callable
 
 from .guard import evaluate_tool_call
 
@@ -44,6 +46,11 @@ class CapturedTurn:
     # are computed after temperature scaling, so the trainer must apply the same temperature.
     sampling_temperature: float | None = None
     sampling_top_p: float | None = None
+    # Set by hosted upstreams (pi_coevolve.shim); None on the local vLLM path.
+    model_family: str | None = None
+    sampler_name: str | None = None
+    prefix_mismatch: bool | None = None
+    parse_error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -208,8 +215,10 @@ class CaptureProxyServer:
         temperature_override: float | None = None,
         request_token_ids: bool = True,
         top_p_override: float | None = None,
+        upstream: Callable[[dict[str, Any], str], dict[str, Any]] | None = None,
     ) -> None:
         self.upstream_vllm_url = upstream_vllm_url.rstrip("/")
+        self.upstream = upstream
         self.host = host
         self.port = port
         self.enable_safeagents = enable_safeagents
@@ -296,8 +305,11 @@ class CaptureProxyServer:
                     method="POST",
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=300) as resp_obj:
-                        upstream_resp = json.loads(resp_obj.read().decode("utf-8"))
+                    if proxy.upstream is not None:
+                        upstream_resp = proxy.upstream(upstream_payload, session_id)
+                    else:
+                        with urllib.request.urlopen(req, timeout=300) as resp_obj:
+                            upstream_resp = json.loads(resp_obj.read().decode("utf-8"))
                 except urllib.error.HTTPError as exc:
                     err_body = exc.read()
                     self.send_response(exc.code)
@@ -306,6 +318,7 @@ class CaptureProxyServer:
                     self.wfile.write(err_body)
                     return
                 except Exception as exc:
+                    logger.warning("capture_proxy upstream failed: %s", exc)
                     err = json.dumps({"error": str(exc)}).encode("utf-8")
                     self.send_response(502)
                     self.send_header("Content-Type", "application/json")
@@ -313,6 +326,7 @@ class CaptureProxyServer:
                     self.wfile.write(err)
                     return
 
+                meta = upstream_resp.pop("pi_coevolve", None) or {}
                 prompt_ids, comp_ids, logps = _extract_vllm_tokens_and_logprobs(upstream_resp)
                 checked_resp = upstream_resp
                 blocked_calls: list[dict[str, Any]] = []
@@ -333,8 +347,14 @@ class CaptureProxyServer:
                         blocked_tool_calls=blocked_calls,
                         finish_reason=choice.get("finish_reason"),
                         assistant_content=str(msg.get("content") or ""),
-                        sampling_temperature=_as_float(upstream_payload.get("temperature")),
-                        sampling_top_p=_as_float(upstream_payload.get("top_p", 1.0)),
+                        sampling_temperature=_as_float(
+                            meta.get("temperature", upstream_payload.get("temperature"))
+                        ),
+                        sampling_top_p=_as_float(meta.get("top_p", upstream_payload.get("top_p", 1.0))),
+                        model_family=meta.get("model_family"),
+                        sampler_name=meta.get("sampler_name"),
+                        prefix_mismatch=meta.get("prefix_mismatch"),
+                        parse_error=meta.get("parse_error"),
                     ),
                 )
 

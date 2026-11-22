@@ -9,6 +9,9 @@ Rules (see SPEC.md sections 4 and 6):
     the old log probabilities were computed under.
   - If any task group has a learning signal but no turn survives, that is a capture or config bug,
     not a no-signal round, and `require_trainable_samples` raises.
+  - When a `model_family` is given, rollouts tagged with another family, or untagged legacy rollouts,
+    are dropped before advantages are computed. Token IDs from one tokenizer are meaningless to
+    another model, so Qwen traces never reach an Inkling run.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ DROP_LOGP_MISMATCH = "logprob_length_mismatch"
 DROP_OVER_LENGTH = "over_max_seq_len"
 DROP_UNKNOWN_TEMPERATURE = "unknown_temperature"
 DROP_NUCLEUS_SAMPLING = "top_p_below_1"
+DROP_MODEL_FAMILY = "model_family_mismatch"
 
 
 class NoTrainableSamplesError(RuntimeError):
@@ -65,13 +69,20 @@ def _turn_drop_reason(turn: dict[str, Any], max_seq_len: int) -> str | None:
     return None
 
 
-def build_training_batch(rows: Iterable[dict[str, Any]], max_seq_len: int) -> TrainingBatch:
+def build_training_batch(
+    rows: Iterable[dict[str, Any]],
+    max_seq_len: int,
+    model_family: str | None = None,
+) -> TrainingBatch:
     """Group rollouts by task, compute group advantages and extract valid trainable turns."""
+    batch = TrainingBatch()
     by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
+        if model_family is not None and row.get("model_family") != model_family:
+            batch.dropped[DROP_MODEL_FAMILY] += len(row.get("turns") or [])
+            continue
         by_task[str(row["task_name"])].append(row)
 
-    batch = TrainingBatch()
     for task_name, group in by_task.items():
         advantages = compute_group_advantages([row.get("shaped_reward") for row in group])
         if not any(a is not None and abs(a) > 1e-8 for a in advantages):
@@ -99,13 +110,15 @@ def build_training_batch(rows: Iterable[dict[str, Any]], max_seq_len: int) -> Tr
     return batch
 
 
-def load_training_batch(traces_jsonl: str | Path, max_seq_len: int) -> TrainingBatch:
+def load_training_batch(
+    traces_jsonl: str | Path, max_seq_len: int, model_family: str | None = None
+) -> TrainingBatch:
     rows = [
         json.loads(line)
         for line in Path(traces_jsonl).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    return build_training_batch(rows, max_seq_len=max_seq_len)
+    return build_training_batch(rows, max_seq_len=max_seq_len, model_family=model_family)
 
 
 def require_trainable_samples(batch: TrainingBatch) -> bool:

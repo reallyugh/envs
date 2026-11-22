@@ -49,6 +49,15 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if "inkling" in str(args.model).lower():
+        # Inkling 2 Mini ships its experts in NVFP4/MXFP8, which bitsandbytes QLoRA cannot train, and
+        # LoRA targets on its shared looped layers are undocumented. Train it on Tinker instead.
+        print(
+            "[colab-grpo] refusing to train an Inkling model locally; use scripts/hosted_rl_loop.py "
+            "with configs/hosted_tinker_inkling2_mini.yaml (the Colab path is eval-only for Inkling)",
+            file=sys.stderr,
+        )
+        return 4
     batch = load_training_batch(args.traces_jsonl, max_seq_len=args.max_seq_len)
     samples, trained_groups = batch.samples, batch.trained_groups
     print(

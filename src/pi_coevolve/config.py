@@ -43,6 +43,19 @@ class RecipeConfig:
     def coevolution(self) -> dict[str, Any]:
         return self.raw.get("coevolution", {})
 
+    @property
+    def backend(self) -> dict[str, Any]:
+        """Hosted backend block (SPEC.md 2.3). Empty for the local vLLM + Colab recipes."""
+        return self.raw.get("backend", {})
+
+    @property
+    def model_family(self) -> str:
+        return str(self.backend.get("model_family") or self.model.get("family") or "qwen3")
+
+    @property
+    def is_hosted(self) -> bool:
+        return bool(self.backend.get("kind"))
+
 
 def load_recipe_config(path: str | Path) -> RecipeConfig:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}

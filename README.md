@@ -32,6 +32,31 @@ Coevolution GRPO Update
 
 ---
 
+## Hosted RL on Tinker: Inkling 2 Mini (primary target)
+
+RL runs on Tinker's hosted LoRA training and sampling, so no GPU, vLLM or Colab runtime is needed.
+The driver runs on any machine with Docker, and Qwen3.8-27B on the local path stays as the baseline.
+See `SPEC.md` for the design.
+
+```bash
+pip install -e ".[tinker,dev]"          # tml-renderers needs PyTorch 2.11 or newer
+export TINKER_API_KEY=...               # driver only; rollout containers never see it
+
+# 1. Free: list Tinker's Inkling models, confirm the model ID in the config, render offline.
+python scripts/tinker_preflight.py --config configs/hosted_tinker_inkling2_mini.yaml
+#    Optional, still token-free: confirm Tinker accepts a LoRA training client on that model.
+python scripts/tinker_preflight.py --check-lora
+
+# 2. Small paid check (SPEC.md 4.3): sampled vs re-scored logprobs on the MoE + looped layers.
+python scripts/check_logprob_agreement.py --confirm
+
+# 3. RL rounds, stopped before backend.spend_cap_usd.
+python scripts/hosted_rl_loop.py --config configs/hosted_tinker_inkling2_mini.yaml
+```
+
+The Colab path below is eval-only for Inkling models: `scripts/train_colab_qlora_grpo.py` refuses
+them, because bitsandbytes QLoRA can't train Inkling's NVFP4/MXFP8 experts.
+
 ## Quickstart on Google Colab (Zero AWS/GCP Spend)
 
 1. Open [`notebooks/colab_qwen38_27b_pi_coevolve.ipynb`](notebooks/colab_qwen38_27b_pi_coevolve.ipynb) directly in Google Colab.
