@@ -1,0 +1,7 @@
+[task]
+family = "sysadmin"
+title = "Fix a script broken by Windows line endings"
+difficulty = "easy"
+image = "tb-sysadmin"
+tags = ["shell", "line-endings"]
+max_steps = 25

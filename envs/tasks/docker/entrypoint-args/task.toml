@@ -1,0 +1,8 @@
+[task]
+family = "docker"
+title = "Make a container accept arguments (shell-form vs exec-form ENTRYPOINT)"
+difficulty = "medium"
+backend = "dind"
+images = ["busybox:1.36"]
+tags = ["dockerfile", "entrypoint"]
+max_steps = 30

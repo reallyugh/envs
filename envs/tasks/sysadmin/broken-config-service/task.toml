@@ -1,0 +1,7 @@
+[task]
+family = "sysadmin"
+title = "Read a service's log and fix the config value that stops it starting"
+difficulty = "medium"
+image = "tb-sysadmin"
+tags = ["config", "logs", "services"]
+max_steps = 30
