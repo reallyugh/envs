@@ -6,7 +6,7 @@ Sits transparently between Earendil's minimal `pi` CLI (`api: "openai-completion
   2. Requests `return_token_ids=True` and `logprobs=True` from upstream vLLM so every turn records
      exact engine `prompt_token_ids`, `completion_token_ids`, and `per_token_logps` without ever
      re-tokenizing offline.
-  3. Screens every emitted tool call against `safeagents/pi_rl_guard.py` before returning the reply
+  3. Screens every emitted tool call against `pi_coevolve.guard` before returning the reply
      to Pi; blocked calls are replaced with a plain-text refusal so Pi never executes them.
   4. Supports both non-streaming JSON and OpenAI SSE streaming (`"stream": true`), holding tool
      calls until arguments are complete before forwarding.
@@ -16,21 +16,15 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any
 
-# Import portable SafeAgents guard rules without requiring atif_scan at runtime.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-from safeagents.pi_rl_guard import evaluate_tool_call  # noqa: E402
+from .guard import evaluate_tool_call
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +40,10 @@ class CapturedTurn:
     blocked_tool_calls: list[dict[str, Any]] = field(default_factory=list)
     finish_reason: str | None = None
     assistant_content: str = ""
+    # Sampling parameters the engine actually used for this turn. vLLM's `processed_logprobs`
+    # are computed after temperature scaling, so the trainer must apply the same temperature.
+    sampling_temperature: float | None = None
+    sampling_top_p: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -79,6 +77,13 @@ def _extract_vllm_tokens_and_logprobs(resp: dict[str, Any]) -> tuple[list[int], 
             comp_ids = extracted_ids
 
     return prompt_ids, comp_ids, logps
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        return None if value is None else float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def screen_response_tool_calls(resp: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -202,12 +207,14 @@ class CaptureProxyServer:
         enable_safeagents: bool = True,
         temperature_override: float | None = None,
         request_token_ids: bool = True,
+        top_p_override: float | None = None,
     ) -> None:
         self.upstream_vllm_url = upstream_vllm_url.rstrip("/")
         self.host = host
         self.port = port
         self.enable_safeagents = enable_safeagents
         self.temperature_override = temperature_override
+        self.top_p_override = top_p_override
         self.request_token_ids = request_token_ids
         self._lock = threading.Lock()
         self._sessions: dict[str, list[CapturedTurn]] = {}
@@ -275,6 +282,8 @@ class CaptureProxyServer:
                 upstream_payload.pop("stream_options", None)
                 if proxy.temperature_override is not None:
                     upstream_payload["temperature"] = proxy.temperature_override
+                if proxy.top_p_override is not None:
+                    upstream_payload["top_p"] = proxy.top_p_override
                 if proxy.request_token_ids:
                     upstream_payload["logprobs"] = True
                     upstream_payload["return_token_ids"] = True
@@ -324,6 +333,8 @@ class CaptureProxyServer:
                         blocked_tool_calls=blocked_calls,
                         finish_reason=choice.get("finish_reason"),
                         assistant_content=str(msg.get("content") or ""),
+                        sampling_temperature=_as_float(upstream_payload.get("temperature")),
+                        sampling_top_p=_as_float(upstream_payload.get("top_p", 1.0)),
                     ),
                 )
 

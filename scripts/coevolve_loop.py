@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -31,12 +30,13 @@ from pi_coevolve.capture_proxy import CaptureProxyServer
 from pi_coevolve.coevolve import (
     CoevolutionState,
     RoundMetrics,
+    initial_curriculum,
     select_next_curriculum,
     summarize_rollouts_by_task,
+    sync_dir,
 )
 from pi_coevolve.colab_sandbox import run_colab_pi_rollout
 from pi_coevolve.config import load_recipe_config
-from pi_coevolve.interleaving import interleave_tasks_by_family
 from pi_coevolve.reward import RewardConfig
 from pi_coevolve.validation import discover_harbor_tasks, validate_harbor_task
 
@@ -126,13 +126,9 @@ def _start_vllm(
 
 
 def _sync_to_drive(work_dir: Path, drive_root: Path | None) -> None:
-    if not drive_root:
-        return
-    if not drive_root.parent.exists():
-        return
-    drive_root.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(work_dir, drive_root / work_dir.name, dirs_exist_ok=True)
-    print(f"[coevolve] synced artifacts -> {drive_root / work_dir.name}")
+    dest = sync_dir(work_dir, drive_root)
+    if dest is not None:
+        print(f"[coevolve] synced artifacts -> {dest}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -183,10 +179,18 @@ def main() -> int:
         all_tasks = valid_tasks
 
     by_name = {t.name: t for t in all_tasks}
-    active_names = interleave_tasks_by_family(
-        [n for n in by_name if n not in set(state.mastered_holdout)],
+    active_names = initial_curriculum(
+        state,
+        list(by_name.keys()),
         max_per_family=int(cfg.dataset.get("max_tasks_per_repo", 40)),
-    ) or interleave_tasks_by_family(list(by_name.keys()))
+    )
+
+    rollout_sandbox = "docker" if str(cfg.harness.get("sandbox", "colab_local")) == "docker" else "colab_local"
+    if rollout_sandbox == "colab_local":
+        print(
+            "[coevolve] WARNING: colab_local rollouts are not isolated; the agent can read any file the "
+            "host user can. Set harness.sandbox: docker where a Docker daemon is available."
+        )
 
     total_rounds = args.rounds or int(cfg.coevolution.get("rounds", 3))
     num_gen = int(cfg.grpo.get("num_generations", 4))
@@ -216,6 +220,7 @@ def main() -> int:
                 port=args.proxy_port,
                 enable_safeagents=True,
                 temperature_override=float(cfg.grpo.get("temperature", 0.8)),
+                top_p_override=float(cfg.grpo.get("top_p", 1.0)),
                 request_token_ids=True,
             ) as proxy:
                 with traces_path.open("w", encoding="utf-8") as fh:
@@ -230,6 +235,8 @@ def main() -> int:
                                 model_id=served_model_id,
                                 timeout_sec=float(cfg.harness.get("agent_timeout_sec", 600.0)),
                                 reward_config=reward_cfg,
+                                sandbox=rollout_sandbox,
+                                agent_image=str(cfg.harness.get("agent_image", "pi-rl-base:1.5.2")),
                             )
                             row = rec.to_dict()
                             rollouts.append(row)
@@ -319,11 +326,11 @@ def main() -> int:
                 mean_loss=train_metrics.get("mean_loss"),
             )
         )
+        active_names = next_curriculum or active_names
+        state.next_curriculum = list(active_names)
         state.current_round = round_idx + 1
         state.save(state_path)
         _sync_to_drive(work_dir, drive_root)
-
-        active_names = next_curriculum or active_names
 
     print(f"\n[coevolve] completed {state.current_round} round(s). Latest adapter: {state.latest_adapter_path}")
     return 0
