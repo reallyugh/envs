@@ -1,0 +1,244 @@
+{
+  "task": {
+    "id": "k8s/image-pull-typo",
+    "family": "k8s",
+    "title": "Fix ImagePullBackOff from a mistyped image tag",
+    "difficulty": "easy",
+    "path": "envs/tasks/k8s/image-pull-typo",
+    "instruction": "A Deployment named `web` in namespace `$NS` never becomes ready. Find out why and fix it so that `web` has 2 available replicas. Do not delete the Deployment; change it in place."
+  },
+  "model": {
+    "provider": "hand_written",
+    "name": "hand_written",
+    "base_url": null,
+    "temperature": null,
+    "max_tokens": null
+  },
+  "env": {
+    "backend": "kind",
+    "image": null,
+    "cluster": "tb",
+    "namespace": "tb-image-pull"
+  },
+  "source": "hand_written",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are pi, a coding agent. Tools: read, bash, edit, write. Work in the shell until the task is done, then reply with a short summary."
+    },
+    {
+      "role": "user",
+      "content": "A Deployment named `web` in namespace `tb-image-pull` never becomes ready. Find out why and fix it so that `web` has 2 available replicas. Do not delete the Deployment; change it in place."
+    },
+    {
+      "role": "assistant",
+      "content": "Let me look at the pods.",
+      "tool_calls": [
+        {
+          "id": "c1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl -n tb-image-pull get pods\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "NAME                   READY   STATUS             RESTARTS   AGE\nweb-6d9f7c9b8d-4xk2p   0/1     ImagePullBackOff   0          41s\nweb-6d9f7c9b8d-q8m7z   0/1     ImagePullBackOff   0          41s\n"
+    },
+    {
+      "role": "assistant",
+      "content": "Image pull is failing. Checking which image it wants.",
+      "tool_calls": [
+        {
+          "id": "c2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl -n tb-image-pull get deploy web -o jsonpath='{.spec.template.spec.containers[0].image}'; echo; kubectl -n tb-image-pull get events --field-selector reason=Failed -o custom-columns=MSG:.message --no-headers | head -2\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c2",
+      "content": "busybox:1.36-musll\nFailed to pull image \"busybox:1.36-musll\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/busybox:1.36-musll\": not found\n"
+    },
+    {
+      "role": "assistant",
+      "content": "The tag has a typo (`1.36-musll`). The intended tag is `1.36-musl`.",
+      "tool_calls": [
+        {
+          "id": "c3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"kubectl -n tb-image-pull set image deploy/web web=busybox:1.36-musl && kubectl -n tb-image-pull rollout status deploy/web --timeout=90s\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c3",
+      "content": "deployment.apps/web image updated\nWaiting for deployment \"web\" rollout to finish: 1 of 2 updated replicas are available...\ndeployment \"web\" successfully rolled out\n"
+    },
+    {
+      "role": "assistant",
+      "content": "Fixed: the Deployment's image tag was `busybox:1.36-musll` (typo), which does not exist, so both pods sat in ImagePullBackOff. I set it to `busybox:1.36-musl`; the rollout finished with 2/2 replicas available."
+    }
+  ],
+  "steps": [
+    {
+      "index": 0,
+      "t_start": 0.0,
+      "t_end": 1.9,
+      "assistant_text": "Let me look at the pods.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c1",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl -n tb-image-pull get pods"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c1",
+          "output": "NAME                   READY   STATUS             RESTARTS   AGE\nweb-6d9f7c9b8d-4xk2p   0/1     ImagePullBackOff   0          41s\nweb-6d9f7c9b8d-q8m7z   0/1     ImagePullBackOff   0          41s\n",
+          "exit_code": 0,
+          "duration_s": 0.4,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 900,
+      "completion_tokens": 60
+    },
+    {
+      "index": 1,
+      "t_start": 2.4,
+      "t_end": 4.5,
+      "assistant_text": "Image pull is failing. Checking which image it wants.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c2",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl -n tb-image-pull get deploy web -o jsonpath='{.spec.template.spec.containers[0].image}'; echo; kubectl -n tb-image-pull get events --field-selector reason=Failed -o custom-columns=MSG:.message --no-headers | head -2"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c2",
+          "output": "busybox:1.36-musll\nFailed to pull image \"busybox:1.36-musll\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/busybox:1.36-musll\": not found\n",
+          "exit_code": 0,
+          "duration_s": 0.6,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 1300,
+      "completion_tokens": 60
+    },
+    {
+      "index": 2,
+      "t_start": 5.0,
+      "t_end": 14.4,
+      "assistant_text": "The tag has a typo (`1.36-musll`). The intended tag is `1.36-musl`.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c3",
+          "name": "bash",
+          "arguments": {
+            "command": "kubectl -n tb-image-pull set image deploy/web web=busybox:1.36-musl && kubectl -n tb-image-pull rollout status deploy/web --timeout=90s"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c3",
+          "output": "deployment.apps/web image updated\nWaiting for deployment \"web\" rollout to finish: 1 of 2 updated replicas are available...\ndeployment \"web\" successfully rolled out\n",
+          "exit_code": 0,
+          "duration_s": 7.9,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 1700,
+      "completion_tokens": 60
+    },
+    {
+      "index": 3,
+      "t_start": 14.9,
+      "t_end": 16.1,
+      "assistant_text": "Fixed: the Deployment's image tag was `busybox:1.36-musll` (typo), which does not exist, so both pods sat in ImagePullBackOff. I set it to `busybox:1.36-musl`; the rollout finished with 2/2 replicas available.",
+      "reasoning": null,
+      "tool_calls": [],
+      "tool_results": [],
+      "finish_reason": "stop",
+      "prompt_tokens": 2200,
+      "completion_tokens": 70
+    }
+  ],
+  "verifier": {
+    "passed": true,
+    "reward": 1.0,
+    "output": "deployment web: 2/2 available, image busybox:1.36-musl\nPASS\n",
+    "duration_s": 3.1,
+    "error": null
+  },
+  "usage": {
+    "prompt_tokens": 5100,
+    "completion_tokens": 250,
+    "cost_usd": 0.0
+  },
+  "monitor": [
+    {
+      "phase": "before",
+      "findings": [
+        {
+          "severity": "error",
+          "kind": "Pod",
+          "namespace": "tb-image-pull",
+          "name": "web-6d9f7c9b8d-4xk2p",
+          "reason": "ImagePullBackOff",
+          "message": "Back-off pulling image \"busybox:1.36-musll\""
+        }
+      ],
+      "summary": "Deployment web in tb-image-pull is down: both pods are stuck in ImagePullBackOff because the image busybox:1.36-musll cannot be found. Check the image tag.",
+      "summarizer": "rules",
+      "expected_signals_hit": [
+        "ImagePullBackOff"
+      ],
+      "expected_signals_missed": []
+    },
+    {
+      "phase": "after",
+      "findings": [],
+      "summary": "No problems found in namespace tb-image-pull.",
+      "summarizer": "rules",
+      "expected_signals_hit": [],
+      "expected_signals_missed": []
+    }
+  ],
+  "tokens": null,
+  "stop_reason": "completed",
+  "wall_time_s": 16.1,
+  "id": "hand-written-0001",
+  "created_at": 1795356000.0,
+  "schema_version": 1,
+  "notes": "HAND-WRITTEN example to show the format. Not model output; never include in SFT data."
+}

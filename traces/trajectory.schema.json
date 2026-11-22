@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/reallyugh/demo/traces/trajectory.schema.json",
+  "title": "Trajectory (schema_version 1)",
+  "description": "One attempt by one model on one task. Mirrors traces/schema.py. Files are JSONL, one trajectory per line.",
+  "type": "object",
+  "required": ["schema_version", "id", "created_at", "task", "model", "env", "source", "messages", "steps", "verifier"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string"},
+    "created_at": {"type": "number", "description": "Unix seconds"},
+    "source": {"enum": ["teacher", "rollout", "hand_written"]},
+    "stop_reason": {"enum": ["completed", "max_steps", "timeout", "error", "budget"]},
+    "wall_time_s": {"type": "number"},
+    "notes": {"type": "string"},
+    "task": {
+      "type": "object",
+      "required": ["id", "family", "title"],
+      "properties": {
+        "id": {"type": "string"},
+        "family": {"enum": ["swe", "k8s", "sysadmin", "docker"]},
+        "title": {"type": "string"},
+        "difficulty": {"type": "string"},
+        "path": {"type": "string"},
+        "instruction": {"type": "string"}
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["provider", "name"],
+      "properties": {
+        "provider": {"type": "string"},
+        "name": {"type": "string"},
+        "base_url": {"type": ["string", "null"]},
+        "temperature": {"type": ["number", "null"]},
+        "max_tokens": {"type": ["integer", "null"]}
+      }
+    },
+    "env": {
+      "type": "object",
+      "required": ["backend"],
+      "properties": {
+        "backend": {"enum": ["docker", "dind", "kind", "k3s", "kubeconfig", "local"]},
+        "image": {"type": ["string", "null"]},
+        "cluster": {"type": ["string", "null"]},
+        "namespace": {"type": ["string", "null"]}
+      }
+    },
+    "messages": {
+      "type": "array",
+      "description": "OpenAI chat messages as sent to the model; tool results use role=tool with tool_call_id.",
+      "items": {
+        "type": "object",
+        "required": ["role"],
+        "properties": {
+          "role": {"enum": ["system", "user", "assistant", "tool"]},
+          "content": {"type": ["string", "null"]},
+          "tool_calls": {"type": "array"},
+          "tool_call_id": {"type": "string"},
+          "name": {"type": "string"}
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "t_start", "t_end"],
+        "properties": {
+          "index": {"type": "integer"},
+          "t_start": {"type": "number", "description": "seconds since trajectory start"},
+          "t_end": {"type": "number"},
+          "assistant_text": {"type": "string"},
+          "reasoning": {"type": ["string", "null"]},
+          "finish_reason": {"type": ["string", "null"]},
+          "prompt_tokens": {"type": "integer"},
+          "completion_tokens": {"type": "integer"},
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "arguments"],
+              "properties": {
+                "id": {"type": "string"},
+                "name": {"type": "string", "description": "pi tools: read, bash, edit, write"},
+                "arguments": {"type": "object"},
+                "blocked_by": {"type": "array", "items": {"type": "string"}}
+              }
+            }
+          },
+          "tool_results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["call_id", "output"],
+              "properties": {
+                "call_id": {"type": "string"},
+                "output": {"type": "string"},
+                "exit_code": {"type": ["integer", "null"]},
+                "duration_s": {"type": "number"},
+                "truncated": {"type": "boolean"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "verifier": {
+      "type": ["object", "null"],
+      "required": ["passed", "reward"],
+      "properties": {
+        "passed": {"type": "boolean"},
+        "reward": {"type": "number"},
+        "output": {"type": "string"},
+        "duration_s": {"type": "number"},
+        "error": {"type": ["string", "null"]}
+      }
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "prompt_tokens": {"type": "integer"},
+        "completion_tokens": {"type": "integer"},
+        "cost_usd": {"type": "number", "description": "estimate from traces/prices.json, not a bill"}
+      }
+    },
+    "monitor": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["phase", "findings"],
+        "properties": {
+          "phase": {"enum": ["before", "after"]},
+          "findings": {"type": "array", "items": {"type": "object"}},
+          "summary": {"type": ["string", "null"]},
+          "summarizer": {"type": ["string", "null"]},
+          "expected_signals_hit": {"type": "array", "items": {"type": "string"}},
+          "expected_signals_missed": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "tokens": {
+      "type": ["array", "null"],
+      "description": "RL only: per-turn token ids and sampler logprobs.",
+      "items": {
+        "type": "object",
+        "required": ["turn_index", "prompt_token_ids", "completion_token_ids", "logprobs"],
+        "properties": {
+          "turn_index": {"type": "integer"},
+          "prompt_token_ids": {"type": "array", "items": {"type": "integer"}},
+          "completion_token_ids": {"type": "array", "items": {"type": "integer"}},
+          "logprobs": {"type": "array", "items": {"type": "number"}}
+        }
+      }
+    }
+  }
+}
