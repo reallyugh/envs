@@ -1,5 +1,5 @@
 {
-  "_source": "Tinker pricing page (thinkingmachines.ai/tinker/pricing), prices as of 2026-10-19, read 2026-11-22. USD per 1M tokens. Check before spending: prices change.",
+  "_source": "https://thinkingmachines.ai/tinker/pricing/ (table says \"as of October 19, 2026\"), read 2026-11-22 and re-checked the same day; tinker-docs.thinkingmachines.ai/tinker/models/ shows the same prices. Every entry below has a Train price on that page (trainable, not sampling-only). Qwen3-32B, DeepSeek-V3.1 and Kimi-K2.5 are in the docs' retired list. USD per 1M tokens. Check before spending: prices change.",
   "_fields": "prefill = uncached prompt tokens, cached = cached prefill, sample = generated tokens",
   "tinker": {
     "Qwen/Qwen3-8B":               {"prefill": 0.195, "cached": 0.039, "sample": 0.60},
