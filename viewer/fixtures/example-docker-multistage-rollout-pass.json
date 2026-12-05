@@ -1,0 +1,222 @@
+{
+  "task": {
+    "id": "docker.multistage-build",
+    "family": "docker",
+    "title": "docker.multistage-build",
+    "difficulty": "medium",
+    "path": "",
+    "instruction": "`docker build` fails for the service in /work. Fix the Dockerfile so the image builds, runs as a non-root user, and serves GET /health on port 8080."
+  },
+  "model": {
+    "provider": "hand_written",
+    "name": "Qwen/Qwen3.8-27B + LoRA r32 (example)",
+    "base_url": null,
+    "temperature": null,
+    "max_tokens": null
+  },
+  "env": {
+    "backend": "docker",
+    "image": null,
+    "cluster": null,
+    "namespace": null
+  },
+  "source": "rollout",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are pi, a coding agent. Tools: read, bash, edit, write."
+    },
+    {
+      "role": "user",
+      "content": "`docker build` fails for the service in /work. Fix the Dockerfile so the image builds, runs as a non-root user, and serves GET /health on port 8080."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "c25",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /work && cat Dockerfile && docker build -t svc:test . 2>&1 | tail -20\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c25",
+      "content": "FROM node:22 AS build\nWORKDIR /src\nCOPY package*.json ./\nRUN npm ci\nCOPY . .\nRUN npm run build\n\nFROM node:22-slim\nWORKDIR /app\nCOPY --from=build /src/dist /app\nEXPOSE 8080\nCMD [\"node\", \"server.js\"]\n\n#1 [build 1/9] RUN step 1\n#2 [build 2/9] RUN step 2\n#3 [build 3/9] RUN step 3\n#4 [build 4/9] RUN step 4\n#5 [build 5/9] RUN step 5\n#6 [build 6/9] RUN step 6\n#7 [build 7/9] RUN step 7\n#8 [build 8/9] RUN step 8\n#9 [build 9/9] RUN step 9\n#10 [runtime 3/4] COPY --from=build /src/dist /app\n#10 ERROR: failed to calculate checksum of ref: \"/src/dist\": not found\n------\n > [runtime 3/4] COPY --from=build /src/dist /app:\n------\nDockerfile:14\nERROR: failed to solve: failed to compute cache key: \"/src/dist\" not found",
+      "exit_code": 1
+    },
+    {
+      "role": "assistant",
+      "content": "The build writes somewhere other than /src/dist, and the runtime stage lacks node_modules and runs as root.",
+      "tool_calls": [
+        {
+          "id": "c26",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"path\": \"/work/Dockerfile\", \"oldText\": \"RUN npm ci\\nCOPY . .\\nRUN npm run build\\n\\nFROM node:22-slim\\nWORKDIR /app\\nCOPY --from=build /src/dist /app\\n\", \"newText\": \"RUN npm ci\\nCOPY . .\\nRUN npm run build -- --outDir /src/dist\\n\\nFROM node:22-slim\\nWORKDIR /app\\nCOPY --from=build /src/dist /app\\nCOPY --from=build /src/node_modules /app/node_modules\\nUSER node\\n\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c26",
+      "content": "Edited /work/Dockerfile (1 replacement)",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "c27",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /work && docker build -q -t svc:test . && docker run -d --name svc -p 8080:8080 svc:test && sleep 2 && curl -s localhost:8080/health && docker exec svc id -u\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "c27",
+      "content": "sha256:3f1c0a9e7b2d\n9b2e41f0c3a7\n{\"status\":\"ok\"}\n1000",
+      "exit_code": 0
+    },
+    {
+      "role": "assistant",
+      "content": "The image builds, runs as uid 1000 and /health returns ok.",
+      "tool_calls": []
+    }
+  ],
+  "steps": [
+    {
+      "index": 0,
+      "t_start": 1.1,
+      "t_end": 2.6,
+      "assistant_text": "",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c25",
+          "name": "bash",
+          "arguments": {
+            "command": "cd /work && cat Dockerfile && docker build -t svc:test . 2>&1 | tail -20"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c25",
+          "output": "FROM node:22 AS build\nWORKDIR /src\nCOPY package*.json ./\nRUN npm ci\nCOPY . .\nRUN npm run build\n\nFROM node:22-slim\nWORKDIR /app\nCOPY --from=build /src/dist /app\nEXPOSE 8080\nCMD [\"node\", \"server.js\"]\n\n#1 [build 1/9] RUN step 1\n#2 [build 2/9] RUN step 2\n#3 [build 3/9] RUN step 3\n#4 [build 4/9] RUN step 4\n#5 [build 5/9] RUN step 5\n#6 [build 6/9] RUN step 6\n#7 [build 7/9] RUN step 7\n#8 [build 8/9] RUN step 8\n#9 [build 9/9] RUN step 9\n#10 [runtime 3/4] COPY --from=build /src/dist /app\n#10 ERROR: failed to calculate checksum of ref: \"/src/dist\": not found\n------\n > [runtime 3/4] COPY --from=build /src/dist /app:\n------\nDockerfile:14\nERROR: failed to solve: failed to compute cache key: \"/src/dist\" not found",
+          "exit_code": 1,
+          "duration_s": 1.1,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 1,
+      "t_start": 2.9,
+      "t_end": 4.4,
+      "assistant_text": "The build writes somewhere other than /src/dist, and the runtime stage lacks node_modules and runs as root.",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c26",
+          "name": "edit",
+          "arguments": {
+            "path": "/work/Dockerfile",
+            "oldText": "RUN npm ci\nCOPY . .\nRUN npm run build\n\nFROM node:22-slim\nWORKDIR /app\nCOPY --from=build /src/dist /app\n",
+            "newText": "RUN npm ci\nCOPY . .\nRUN npm run build -- --outDir /src/dist\n\nFROM node:22-slim\nWORKDIR /app\nCOPY --from=build /src/dist /app\nCOPY --from=build /src/node_modules /app/node_modules\nUSER node\n"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c26",
+          "output": "Edited /work/Dockerfile (1 replacement)",
+          "exit_code": 0,
+          "duration_s": 0.3,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 2,
+      "t_start": 4.8,
+      "t_end": 6.3,
+      "assistant_text": "",
+      "reasoning": null,
+      "tool_calls": [
+        {
+          "id": "c27",
+          "name": "bash",
+          "arguments": {
+            "command": "cd /work && docker build -q -t svc:test . && docker run -d --name svc -p 8080:8080 svc:test && sleep 2 && curl -s localhost:8080/health && docker exec svc id -u"
+          },
+          "blocked_by": []
+        }
+      ],
+      "tool_results": [
+        {
+          "call_id": "c27",
+          "output": "sha256:3f1c0a9e7b2d\n9b2e41f0c3a7\n{\"status\":\"ok\"}\n1000",
+          "exit_code": 0,
+          "duration_s": 0.4,
+          "truncated": false
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    },
+    {
+      "index": 3,
+      "t_start": 6.3,
+      "t_end": 7.8,
+      "assistant_text": "The image builds, runs as uid 1000 and /health returns ok.",
+      "reasoning": null,
+      "tool_calls": [],
+      "tool_results": [],
+      "finish_reason": "stop",
+      "prompt_tokens": 0,
+      "completion_tokens": 0
+    }
+  ],
+  "verifier": {
+    "passed": true,
+    "reward": 1.0,
+    "output": "docker build ................... ok\nruns as non-root ............... ok (uid 1000)\nGET /health 200 ................ ok\nreward=1.0",
+    "duration_s": 2.0,
+    "error": null
+  },
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0
+  },
+  "monitor": [],
+  "tokens": null,
+  "stop_reason": "completed",
+  "wall_time_s": 7.8,
+  "id": "example-docker-multistage-rollout-pass",
+  "created_at": 1795363200.0,
+  "schema_version": 1,
+  "notes": "HAND-WRITTEN example for the trace viewer. Not model output; never include in SFT data."
+}

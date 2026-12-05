@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace viewer</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1d212a; --border: #2a2f3a;
+    --text: #e6e8ec; --muted: #9aa3b2; --accent: #7aa2f7;
+    --pass: #3fb950; --fail: #f85149; --warn: #d29922;
+    --teacher: #bb9af7; --rollout: #7dcfff;
+    --term-bg: #0b0d10; --term-fg: #c9d1d9;
+    --add: #2ea04333; --add-fg: #7ee787; --del: #f8514933; --del-fg: #ffa198; --hunk: #79c0ff;
+    --mono: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "DejaVu Sans", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 10px 16px 8px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .title { font-weight: 600; font-size: 16px; margin-right: 6px; overflow-wrap: anywhere; }
+  .badge { font: 12px/1 var(--sans); padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .badge.pass { color: var(--pass); border-color: var(--pass); }
+  .badge.fail { color: var(--fail); border-color: var(--fail); }
+  .badge.teacher { color: var(--teacher); border-color: var(--teacher); }
+  .badge.rollout { color: var(--rollout); border-color: var(--rollout); }
+  .badge.example { color: var(--warn); border-color: var(--warn); }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .progress { height: 4px; background: var(--panel-2); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .15s; }
+  .controls { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  button { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: 13px var(--sans); }
+  button:hover { border-color: var(--accent); }
+  .counter { color: var(--muted); font: 12px var(--mono); min-width: 70px; text-align: right; }
+  main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 60vh; }
+  .step { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; margin: 10px 0; padding: 10px 12px; opacity: .55; }
+  .step.current { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .step.future { display: none; }
+  body.show-all .step.future { display: block; opacity: .35; }
+  .label { font: 600 11px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+  .label .n { font-family: var(--mono); color: var(--muted); font-weight: 400; }
+  .k-instruction .label { color: var(--warn); }
+  .k-assistant .label { color: var(--accent); }
+  .k-tool_call .label { color: var(--teacher); }
+  .k-tool_result .label { color: var(--rollout); }
+  .k-monitor .label { color: var(--pass); }
+  .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+  details.reasoning { color: var(--muted); margin-bottom: 6px; }
+  details.reasoning summary { cursor: pointer; font-size: 12px; }
+  .term { background: var(--term-bg); color: var(--term-fg); font: 12.5px/1.45 var(--mono); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow: auto; border: 1px solid #000; }
+  .term .prompt { color: var(--pass); user-select: none; }
+  .term .stderr { color: var(--del-fg); }
+  .term .omitted { color: var(--warn); font-style: italic; }
+  .diff { font: 12.5px/1.4 var(--mono); border-radius: 6px; border: 1px solid var(--border); margin-top: 6px; overflow: auto; max-height: 460px; background: var(--term-bg); }
+  .diff div { white-space: pre-wrap; padding: 0 10px; overflow-wrap: anywhere; }
+  .diff .add { background: var(--add); color: var(--add-fg); }
+  .diff .del { background: var(--del); color: var(--del-fg); }
+  .diff .hunk { color: var(--hunk); }
+  .diff .file { color: var(--muted); }
+  .exit { font: 12px var(--mono); margin-top: 4px; }
+  .exit.ok { color: var(--pass); } .exit.bad { color: var(--fail); }
+  .blocked { color: var(--fail); font-weight: 600; margin-top: 4px; }
+  .verdict { font-size: 20px; font-weight: 700; }
+  .verdict.pass { color: var(--pass); } .verdict.fail { color: var(--fail); }
+  body.capture .controls { display: none; }
+  body.capture main { padding-bottom: 30vh; }
+  @media (max-width: 640px) { .controls { margin-left: 0; } main { padding: 10px 16px 50vh; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <span class="title" id="title"></span>
+    <span id="badges" class="row"></span>
+    <div class="controls">
+      <button id="prev" title="Previous step (←)">◀</button>
+      <button id="play" title="Play / pause (space)">▶</button>
+      <button id="next" title="Next step (→)">▶|</button>
+      <button id="all" title="Show every step (a)">all</button>
+      <span class="counter" id="counter"></span>
+    </div>
+  </div>
+  <div class="meta" id="meta"></div>
+  <div class="progress"><div id="bar"></div></div>
+</header>
+<main id="steps"></main>
+
+<script id="trace-data" type="application/json">__TRACE_JSON__</script>
+<script>
+(function () {
+  "use strict";
+  const trace = JSON.parse(document.getElementById("trace-data").textContent);
+  const params = new URLSearchParams(location.search);
+  const capture = params.get("capture") === "1";
+  if (capture) document.body.classList.add("capture");
+  const HEAD = capture ? 24 : 400, TAIL = capture ? 14 : 200;
+
+  // All trace content is untrusted model output: build DOM with textContent only.
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+
+  function clampLines(text, head, tail) {
+    const lines = String(text || "").replace(/\s+$/, "").split("\n");
+    if (lines.length <= head + tail + 1) return { head: lines, omitted: 0, tail: [] };
+    return { head: lines.slice(0, head), omitted: lines.length - head - tail, tail: lines.slice(-tail) };
+  }
+
+  function termBlock(stdout, stderr, prompt) {
+    const t = el("div", "term");
+    if (prompt) { t.appendChild(el("span", "prompt", "$ ")); t.appendChild(document.createTextNode(prompt)); return t; }
+    const add = (txt, cls) => {
+      const c = clampLines(txt, HEAD, TAIL);
+      if (c.head.length && c.head.join("") !== "") t.appendChild(el("span", cls, c.head.join("\n") + "\n"));
+      if (c.omitted) t.appendChild(el("span", "omitted", "… " + c.omitted + " lines omitted …\n"));
+      if (c.tail.length) t.appendChild(el("span", cls, c.tail.join("\n") + "\n"));
+    };
+    add(stdout, "");
+    if (stderr) add(stderr, "stderr");
+    if (!t.childNodes.length) t.appendChild(el("span", "omitted", "(no output)"));
+    return t;
+  }
+
+  function diffBlock(diff) {
+    const d = el("div", "diff");
+    const c = clampLines(diff, capture ? 40 : 600, capture ? 10 : 200);
+    const line = (l) => {
+      let cls = "";
+      if (l.startsWith("+++") || l.startsWith("---")) cls = "file";
+      else if (l.startsWith("@@")) cls = "hunk";
+      else if (l.startsWith("+")) cls = "add";
+      else if (l.startsWith("-")) cls = "del";
+      d.appendChild(el("div", cls, l || " "));
+    };
+    c.head.forEach(line);
+    if (c.omitted) d.appendChild(el("div", "hunk", "… " + c.omitted + " diff lines omitted …"));
+    c.tail.forEach(line);
+    return d;
+  }
+
+  const LABELS = { instruction: "Task", assistant: "Assistant", tool_call: "Tool call", tool_result: "Output", monitor: "Cluster monitor", verifier: "Verifier" };
+
+  function renderStep(s, i) {
+    const box = el("section", "step k-" + s.kind);
+    box.dataset.i = i;
+    const lab = el("div", "label");
+    lab.appendChild(el("span", "n", "#" + (i + 1)));
+    lab.appendChild(el("span", "", LABELS[s.kind] || s.kind));
+    if (s.tool && (s.kind === "tool_call" || s.kind === "tool_result" || s.kind === "monitor")) lab.appendChild(el("span", "badge", s.tool));
+    box.appendChild(lab);
+
+    if (s.kind === "instruction") box.appendChild(el("div", "prose", s.text));
+    else if (s.kind === "assistant") {
+      if (s.reasoning) {
+        const det = el("details", "reasoning");
+        if (capture) det.open = true;
+        det.appendChild(el("summary", "", "reasoning"));
+        det.appendChild(el("div", "prose", s.reasoning));
+        box.appendChild(det);
+      }
+      if (s.text) box.appendChild(el("div", "prose", s.text));
+    } else if (s.kind === "tool_call") {
+      box.appendChild(termBlock("", "", s.command || s.tool));
+      if (s.diff) box.appendChild(diffBlock(s.diff));
+      if (s.blocked && s.blocked.length) box.appendChild(el("div", "blocked", "Blocked by guard: " + s.blocked.join(", ")));
+    } else if (s.kind === "tool_result") {
+      box.appendChild(termBlock(s.text, s.stderr));
+      const bits = [];
+      if (s.exit_code !== undefined && s.exit_code !== null) bits.push("exit " + s.exit_code);
+      if (s.duration_s) bits.push(Number(s.duration_s).toFixed(1) + "s");
+      if (s.truncated) bits.push("output truncated by harness");
+      if (bits.length) box.appendChild(el("div", "exit " + (s.exit_code === undefined || s.exit_code === null || s.exit_code === 0 ? "ok" : "bad"), bits.join(" · ")));
+      if (s.blocked && s.blocked.length) box.appendChild(el("div", "blocked", "Blocked by guard: " + s.blocked.join(", ")));
+    } else if (s.kind === "monitor") {
+      box.appendChild(termBlock(s.text, ""));
+    } else if (s.kind === "verifier") {
+      const ok = s.passed === true, bad = s.passed === false;
+      const v = el("div", "verdict " + (ok ? "pass" : bad ? "fail" : ""), ok ? "PASS" : bad ? "FAIL" : "UNSCORED");
+      if (s.reward !== undefined && s.reward !== null) v.appendChild(el("span", "badge", "reward " + Number(s.reward).toFixed(3)));
+      box.appendChild(v);
+      if (s.text) box.appendChild(termBlock(s.text, ""));
+    } else box.appendChild(el("div", "prose", s.text || JSON.stringify(s)));
+    return box;
+  }
+
+  // Header
+  const m = trace.meta || {};
+  document.title = (m.task || trace.id) + " · " + (m.source || "trace");
+  document.getElementById("title").textContent = m.task || trace.id;
+  const badges = document.getElementById("badges");
+  const outcome = m.passed === true ? "pass" : m.passed === false ? "fail" : "";
+  if (m.source) badges.appendChild(el("span", "badge " + m.source, m.source));
+  if (m.category) badges.appendChild(el("span", "badge", m.category));
+  if (outcome) badges.appendChild(el("span", "badge " + outcome, outcome + (m.reward != null ? " · " + Number(m.reward).toFixed(2) : "")));
+  if (m.example) badges.appendChild(el("span", "badge example", "hand-written example"));
+  const metaBits = [];
+  for (const k of ["model", "harness", "env", "difficulty", "stop_reason", "wall_time_s", "cost_usd", "tool_calls", "blocked_tool_calls", "timed_out", "note"]) {
+    if (m[k] !== undefined && m[k] !== null && m[k] !== "") metaBits.push(k + ": " + m[k]);
+  }
+  metaBits.push("id: " + trace.id);
+  document.getElementById("meta").textContent = metaBits.join("  ·  ");
+
+  const host = document.getElementById("steps");
+  const nodes = (trace.steps || []).map((s, i) => { const n = renderStep(s, i); host.appendChild(n); return n; });
+  const N = nodes.length;
+  let cur = 0, timer = null;
+
+  function goto(i) {
+    cur = Math.max(0, Math.min(N - 1, i | 0));
+    nodes.forEach((n, j) => {
+      n.classList.toggle("current", j === cur);
+      n.classList.toggle("future", j > cur);
+    });
+    document.getElementById("counter").textContent = "step " + (cur + 1) + "/" + N;
+    document.getElementById("bar").style.width = (N ? ((cur + 1) / N) * 100 : 0) + "%";
+    const hdr = document.querySelector("header").getBoundingClientRect().height;
+    const r = nodes[cur].getBoundingClientRect();
+    // Earlier steps stay above as context: sit the current step at the bottom of the
+    // viewport when it fits, otherwise put its top just under the sticky header.
+    const fits = r.height < window.innerHeight - hdr - 24;
+    const y = fits ? window.scrollY + r.bottom - window.innerHeight + 24 : window.scrollY + r.top - hdr - 12;
+    window.scrollTo(0, Math.max(0, y));
+    if (!capture) {
+      try { history.replaceState(null, "", "?step=" + (cur + 1) + (document.body.classList.contains("show-all") ? "&all=1" : "")); } catch (e) { /* some browsers refuse on file:// */ }
+    }
+    return cur;
+  }
+
+  function dwellMs(s) {
+    const len = (s.text || "").length + (s.diff || "").length + (s.command || "").length + (s.reasoning || "").length;
+    if (s.kind === "verifier") return 2500;
+    return Math.min(4000, 900 + len * 6);
+  }
+
+  function play() {
+    if (timer) { clearTimeout(timer); timer = null; document.getElementById("play").textContent = "▶"; return; }
+    document.getElementById("play").textContent = "❚❚";
+    const tick = () => { if (cur >= N - 1) { timer = null; document.getElementById("play").textContent = "▶"; return; } goto(cur + 1); timer = setTimeout(tick, dwellMs(trace.steps[cur])); };
+    timer = setTimeout(tick, dwellMs(trace.steps[cur]));
+  }
+
+  document.getElementById("prev").onclick = () => goto(cur - 1);
+  document.getElementById("next").onclick = () => goto(cur + 1);
+  document.getElementById("play").onclick = play;
+  document.getElementById("all").onclick = () => { document.body.classList.toggle("show-all"); goto(cur); };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "j") goto(cur + 1);
+    else if (e.key === "ArrowLeft" || e.key === "k") goto(cur - 1);
+    else if (e.key === "Home") goto(0);
+    else if (e.key === "End") goto(N - 1);
+    else if (e.key === " ") { e.preventDefault(); play(); }
+    else if (e.key === "a") document.getElementById("all").click();
+  });
+  nodes.forEach((n, j) => n.addEventListener("click", () => goto(j)));
+
+  if (params.get("all") === "1") document.body.classList.add("show-all");
+  // Hook for the Playwright capture script.
+  window.tracecap = { count: N, goto: goto, get current() { return cur; }, dwellMs: (i) => dwellMs(trace.steps[i]) };
+  goto((parseInt(params.get("step") || "1", 10) || 1) - 1);
+})();
+</script>
+</body>
+</html>
