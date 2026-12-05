@@ -141,7 +141,7 @@ class Trajectory:
     usage: Usage = field(default_factory=Usage)
     monitor: list[MonitorSnapshot] = field(default_factory=list)
     tokens: list[TokenTurn] | None = None
-    stop_reason: str = "completed"  # completed | max_steps | timeout | error | budget
+    stop_reason: str = "completed"  # completed | max_steps | timeout | error | budget | refused | truncated
     wall_time_s: float = 0.0
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     created_at: float = field(default_factory=time.time)

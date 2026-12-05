@@ -1,0 +1,29 @@
+{
+  "_doc": "dev = tune against; test = held out, the headline. See evals/splits.py.",
+  "tasks": {
+    "docker/bind-address": "dev",
+    "docker/build-context": "test",
+    "docker/entrypoint-args": "dev",
+    "docker/healthcheck": "test",
+    "docker/nonroot-volume": "dev",
+    "k8s/crashloop-missing-config": "dev",
+    "k8s/image-pull-typo": "test",
+    "k8s/oom-limit": "dev",
+    "k8s/pending-nodeselector": "test",
+    "k8s/readiness-probe-port": "dev",
+    "k8s/service-selector": "test",
+    "swe/repo_cli.log-window": "dev",
+    "swe/repo_codec.canonical-json": "test",
+    "swe/repo_duration.parse-durations": "dev",
+    "swe/repo_envsubst.default-expansion": "test",
+    "swe/repo_fs.atomic-journal": "dev",
+    "swe/repo_retry.backoff-policy": "test",
+    "swe/repo_semver.prerelease-order": "dev",
+    "swe/repo_stream.chunked-parser": "test",
+    "sysadmin/broken-config-service": "dev",
+    "sysadmin/crlf-shebang": "test",
+    "sysadmin/hosts-resolution": "dev",
+    "sysadmin/perms-service-user": "test",
+    "sysadmin/port-conflict": "dev"
+  }
+}

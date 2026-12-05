@@ -87,6 +87,10 @@ def run_tool(sb: Sandbox, name: str, args: dict[str, Any]) -> tuple[str, int | N
     return f"error: unknown tool {name!r}", None
 
 
+# finish_reason values that mean the provider declined to answer, not that the model finished.
+REFUSAL_FINISH = frozenset({"content_filter", "refusal"})
+
+
 def run_agent(client: ChatClient, sb: Sandbox, instruction: str, *, max_steps: int = 40, timeout_s: float = 900.0,
               budget: Budget | None = None, system_prompt: str = SYSTEM_PROMPT) -> dict[str, Any]:
     """Returns messages, steps, usage, tokens and stop_reason. Does not run the verifier."""
@@ -94,6 +98,7 @@ def run_agent(client: ChatClient, sb: Sandbox, instruction: str, *, max_steps: i
     steps: list[Step] = []
     tokens: list[TokenTurn] = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0}
+    calls: list[dict[str, Any]] = []  # per model call: served model and finish reason (evals checks these)
     t0 = time.monotonic()
     stop = "max_steps"
     for i in range(max_steps):
@@ -112,6 +117,7 @@ def run_agent(client: ChatClient, sb: Sandbox, instruction: str, *, max_steps: i
             stop = "error"
             steps.append(Step(i, time.monotonic() - t0, time.monotonic() - t0, f"[client error: {type(e).__name__}: {str(e)[:300]}]"))
             break
+        calls.append({"served_model": resp.served_model, "finish_reason": resp.finish_reason})
         usage["prompt_tokens"] += resp.prompt_tokens
         usage["completion_tokens"] += resp.completion_tokens
         if budget:
@@ -127,6 +133,16 @@ def run_agent(client: ChatClient, sb: Sandbox, instruction: str, *, max_steps: i
                                    "function": {"name": c.name, "arguments": json.dumps(c.arguments, ensure_ascii=False)}}
                                   for c in resp.tool_calls]
         messages.append(amsg)
+        if not resp.tool_calls and resp.finish_reason in REFUSAL_FINISH:
+            step.t_end = time.monotonic() - t0
+            steps.append(step)
+            stop = "refused"
+            break
+        if not resp.tool_calls and resp.finish_reason == "length":
+            step.t_end = time.monotonic() - t0
+            steps.append(step)
+            stop = "truncated"
+            break
         if not resp.tool_calls:
             step.t_end = time.monotonic() - t0
             steps.append(step)
@@ -149,4 +165,4 @@ def run_agent(client: ChatClient, sb: Sandbox, instruction: str, *, max_steps: i
         step.t_end = time.monotonic() - t0
         steps.append(step)
     return {"messages": messages, "steps": steps, "usage": usage, "tokens": tokens or None,
-            "stop_reason": stop, "wall_time_s": time.monotonic() - t0}
+            "stop_reason": stop, "wall_time_s": time.monotonic() - t0, "calls": calls}
