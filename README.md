@@ -164,3 +164,19 @@ merge_adapter_into_base("Qwen/Qwen3.8-27B", "runs/colab_coevolve/round_02/adapte
 pip install -e ".[dev]"
 pytest -q
 ```
+---
+
+## Credits
+
+This project follows Hugging Face's [**Harness Adapters at Scale**](https://huggingface.co/blog/harness-adapters-at-scale) recipe and builds on these open-source projects:
+
+- **[Hugging Face](https://huggingface.co/blog/harness-adapters-at-scale)**: the overall approach of training a model against an unmodified agent harness, and the released `harness-hub/Qwen3.8-27B-pi-adapted` adapter used as a reference point.
+- **Earendil's minimal `pi` harness** (`@earendil-works/pi-coding-agent`): the coding agent. It is installed as a dependency and runs unmodified.
+- **[Harbor](https://github.com/laude-institute/harbor) / [OpenEnv](https://github.com/meta-pytorch/OpenEnv)**: the task format (`instruction.md`, environment, hidden `tests/test.sh`, reward file) and validation conventions.
+- **[TRL](https://github.com/huggingface/trl)**: `HarnessAsyncGRPOTrainer` for the 2×GPU path, plus GRPO training with [PEFT](https://github.com/huggingface/peft) (LoRA/QLoRA).
+- **[vLLM](https://github.com/vllm-project/vllm)**: policy serving and the token/logprob capture.
+- **[Qwen](https://huggingface.co/Qwen)** models.
+
+What this repository adds on top: the phased single-GPU Colab path (vLLM ↔ 4-bit QLoRA GRPO), the capture proxy and `safeagents` guard, the Docker-free task backend, the coevolution loop and task qualification scripts, and the four seed repo tasks in `tasks/`.
+
+None of these projects or organizations endorse or maintain this repository.
