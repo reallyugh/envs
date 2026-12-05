@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Fix a CrashLoopBackOff caused by a ConfigMap key mismatch"
+difficulty = "medium"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = ["CrashLoopBackOff"]
+tags = ["configmaps", "env", "crashloop"]
+max_steps = 30
+verify_timeout_sec = 240

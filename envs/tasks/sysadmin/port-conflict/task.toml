@@ -1,0 +1,7 @@
+[task]
+family = "sysadmin"
+title = "Free a port held by a stray process so the app can start"
+difficulty = "easy"
+image = "tb-sysadmin"
+tags = ["processes", "networking", "procfs"]
+max_steps = 30

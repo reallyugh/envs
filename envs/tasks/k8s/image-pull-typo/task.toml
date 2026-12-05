@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Fix ImagePullBackOff from a mistyped image tag"
+difficulty = "easy"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = ["ImagePullBackOff"]
+tags = ["images", "deployments"]
+max_steps = 30
+verify_timeout_sec = 240

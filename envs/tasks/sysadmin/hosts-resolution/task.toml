@@ -1,0 +1,7 @@
+[task]
+family = "sysadmin"
+title = "Fix a stale /etc/hosts entry that points a name at the wrong address"
+difficulty = "easy"
+image = "tb-sysadmin"
+tags = ["dns", "name-resolution"]
+max_steps = 25

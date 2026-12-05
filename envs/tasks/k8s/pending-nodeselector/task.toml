@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Unblock Pending pods held by a nodeSelector no node matches"
+difficulty = "easy"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = ["Unschedulable"]
+tags = ["scheduling", "nodeSelector"]
+max_steps = 30
+verify_timeout_sec = 240

@@ -1,0 +1,7 @@
+[task]
+family = "sysadmin"
+title = "Fix file ownership so a service user's job can write its state"
+difficulty = "medium"
+image = "tb-sysadmin"
+tags = ["permissions", "users"]
+max_steps = 30

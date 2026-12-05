@@ -1,0 +1,8 @@
+[task]
+family = "docker"
+title = "Let a non-root container write to a named volume"
+difficulty = "medium"
+backend = "dind"
+images = ["busybox:1.36"]
+tags = ["volumes", "users", "permissions"]
+max_steps = 30

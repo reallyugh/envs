@@ -1,0 +1,8 @@
+[task]
+family = "docker"
+title = "Fix a published port that doesn't answer because the server binds to loopback"
+difficulty = "medium"
+backend = "dind"
+images = ["busybox:1.36"]
+tags = ["networking", "ports"]
+max_steps = 30

@@ -1,0 +1,8 @@
+[task]
+family = "docker"
+title = "Fix a Docker build broken by a wrong COPY path and .dockerignore"
+difficulty = "easy"
+backend = "dind"
+images = ["busybox:1.36"]
+tags = ["dockerfile", "build-context"]
+max_steps = 30

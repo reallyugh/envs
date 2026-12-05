@@ -1,0 +1,8 @@
+[task]
+family = "docker"
+title = "Fix a HEALTHCHECK that uses a tool missing from the image"
+difficulty = "easy"
+backend = "dind"
+images = ["busybox:1.36"]
+tags = ["healthcheck", "dockerfile"]
+max_steps = 30
