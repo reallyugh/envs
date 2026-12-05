@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import shutil
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
@@ -44,11 +47,22 @@ class CoevolutionState:
     latest_adapter_path: str | None = None
     mastered_holdout: list[str] = field(default_factory=list)
     history: list[RoundMetrics] = field(default_factory=list)
+    # Curriculum selected at the end of the last completed round. Restored as-is on resume so a
+    # disconnect never changes the training schedule. `None` means no round has completed yet.
+    next_curriculum: list[str] | None = None
 
     def save(self, path: str | Path) -> None:
+        """Write state atomically so a crash mid-write never leaves a truncated state file."""
         dest = Path(path)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", dir=dest.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(asdict(self), fh, indent=2)
+            os.replace(tmp_name, dest)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
 
     @classmethod
     def load(cls, path: str | Path) -> "CoevolutionState":
@@ -61,7 +75,54 @@ class CoevolutionState:
             latest_adapter_path=raw.get("latest_adapter_path"),
             mastered_holdout=list(raw.get("mastered_holdout", [])),
             history=history,
+            next_curriculum=(
+                list(raw["next_curriculum"]) if raw.get("next_curriculum") is not None else None
+            ),
         )
+
+
+def initial_curriculum(
+    state: CoevolutionState,
+    available_tasks: Sequence[str],
+    *,
+    max_per_family: int = 40,
+) -> list[str]:
+    """Curriculum for the next round to run.
+
+    On resume, restores the curriculum saved by the last completed round, dropping only tasks that
+    are no longer available. On a fresh run, starts from every non-mastered task.
+    """
+    available = list(available_tasks)
+    if state.next_curriculum is not None:
+        present = set(available)
+        restored = [name for name in state.next_curriculum if name in present]
+        if restored:
+            return restored
+    mastered = set(state.mastered_holdout)
+    return interleave_tasks_by_family(
+        [n for n in available if n not in mastered], max_per_family=max_per_family
+    ) or interleave_tasks_by_family(available)
+
+
+def sync_dir(src: str | Path, dest_root: str | Path | None) -> Path | None:
+    """Mirror `src` to `dest_root/src.name`, refusing self-copies and recursive copies.
+
+    Returns the destination path, or None when nothing was copied.
+    """
+    if not dest_root:
+        return None
+    src_path = Path(src).resolve()
+    dest_root_path = Path(dest_root)
+    if not dest_root_path.parent.exists():
+        return None
+    dest = (dest_root_path / src_path.name).resolve()
+    if dest == src_path:
+        return None  # work dir already lives on the mirror (e.g. Colab run_dir inside Drive)
+    if dest.is_relative_to(src_path):
+        raise ValueError(f"refusing to mirror {src_path} into its own subdirectory {dest}")
+    dest_root_path.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_path, dest, dirs_exist_ok=True)
+    return dest
 
 
 def compute_group_advantages(

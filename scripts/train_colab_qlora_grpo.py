@@ -19,10 +19,12 @@ import json
 import math
 import pathlib
 import sys
-from collections import defaultdict
-from typing import Any
 
-from pi_coevolve.coevolve import compute_group_advantages
+from pi_coevolve.training_data import (
+    NoTrainableSamplesError,
+    load_training_batch,
+    require_trainable_samples,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -45,68 +47,26 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def load_training_turns(
-    traces_jsonl: pathlib.Path,
-    max_seq_len: int,
-) -> tuple[list[dict[str, Any]], int]:
-    """Group rollouts by task, compute GRPO group-relative advantages, and extract trainable turns."""
-    rows = [
-        json.loads(line)
-        for line in traces_jsonl.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for row in rows:
-        by_task[str(row["task_name"])].append(row)
-
-    samples: list[dict[str, Any]] = []
-    trained_groups = 0
-
-    for task_name, group in by_task.items():
-        rewards = [row.get("shaped_reward") for row in group]
-        advantages = compute_group_advantages(rewards)
-        has_signal = any(a is not None and abs(a) > 1e-8 for a in advantages)
-        if not has_signal:
-            continue
-        trained_groups += 1
-
-        for row, adv in zip(group, advantages, strict=True):
-            if adv is None or abs(adv) <= 1e-8:
-                continue
-            for turn in row.get("turns") or []:
-                prompt_ids = turn.get("prompt_token_ids") or []
-                comp_ids = turn.get("completion_token_ids") or []
-                old_logps = turn.get("per_token_logps") or []
-                if not prompt_ids or not comp_ids or len(comp_ids) != len(old_logps):
-                    continue
-                if len(prompt_ids) + len(comp_ids) > max_seq_len:
-                    keep_prompt = max_seq_len - len(comp_ids)
-                    if keep_prompt <= 0:
-                        continue
-                    prompt_ids = prompt_ids[-keep_prompt:]
-                samples.append(
-                    {
-                        "task_name": task_name,
-                        "prompt_token_ids": [int(x) for x in prompt_ids],
-                        "completion_token_ids": [int(x) for x in comp_ids],
-                        "old_logps": [float(x) for x in old_logps],
-                        "advantage": float(adv),
-                    }
-                )
-    return samples, trained_groups
-
-
 def main() -> int:
     args = parse_args()
-    samples, trained_groups = load_training_turns(args.traces_jsonl, max_seq_len=args.max_seq_len)
-    print(f"[colab-grpo] loaded {len(samples)} trainable turns across {trained_groups} active task group(s)")
+    batch = load_training_batch(args.traces_jsonl, max_seq_len=args.max_seq_len)
+    samples, trained_groups = batch.samples, batch.trained_groups
+    print(
+        f"[colab-grpo] loaded {len(samples)} trainable turns across {trained_groups} active task group(s); "
+        f"dropped={dict(batch.dropped)}"
+    )
 
-    if not samples:
+    try:
+        has_samples = require_trainable_samples(batch)
+    except NoTrainableSamplesError as exc:
+        print(f"[colab-grpo] ERROR: {exc}", file=sys.stderr)
+        return 3
+    if not has_samples:
         print("[colab-grpo] no non-zero-advantage groups to train on this round; skipping optimizer step.")
         if args.metrics_out:
             args.metrics_out.parent.mkdir(parents=True, exist_ok=True)
             args.metrics_out.write_text(
-                json.dumps({"trained_groups": 0, "trained_turns": 0, "mean_loss": None}, indent=2),
+                json.dumps({**batch.to_metrics(), "trained_turns": 0, "mean_loss": None}, indent=2),
                 encoding="utf-8",
             )
         return 0
@@ -182,7 +142,8 @@ def main() -> int:
             # Logits predicting completion tokens sit at positions [len(prompt)-1 : len(prompt)+len(comp)-1]
             start = len(prompt_ids) - 1
             end = start + len(comp_ids)
-            comp_logits = logits[start:end].float()
+            # vLLM `processed_logprobs` are post-temperature, so score under the same temperature.
+            comp_logits = logits[start:end].float() / float(sample["temperature"])
             log_probs = F.log_softmax(comp_logits, dim=-1)
             target_ids = torch.tensor(comp_ids, dtype=torch.long, device=device)
             new_logps = log_probs.gather(-1, target_ids.unsqueeze(-1)).squeeze(-1)
@@ -218,7 +179,7 @@ def main() -> int:
         args.metrics_out.write_text(
             json.dumps(
                 {
-                    "trained_groups": trained_groups,
+                    **batch.to_metrics(),
                     "trained_turns": len(losses),
                     "mean_loss": mean_loss,
                     "output_dir": str(args.output_dir),

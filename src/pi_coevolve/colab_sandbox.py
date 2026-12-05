@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import uuid
@@ -41,6 +42,7 @@ class ColabRolloutRecord:
     turns: list[dict[str, Any]] = field(default_factory=list)
     pi_exit_code: int | None = None
     verifier_output: str = ""
+    agent_output_tail: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -61,6 +63,122 @@ def build_pi_models_json(base_url: str, api_key: str, model_id: str) -> str:
     return json.dumps(payload, indent=2)
 
 
+# Host environment variables the agent may inherit. Everything else (HF_TOKEN, cloud and API keys,
+# proxy settings, notebook state) is withheld from the agent process and its tools.
+AGENT_ENV_ALLOWLIST: tuple[str, ...] = ("PATH", "LANG", "LC_ALL", "TERM", "TZ")
+
+DEFAULT_AGENT_IMAGE = "pi-rl-base:1.5.2"
+
+
+def build_agent_env(*, home: Path, app_dir: Path, base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Minimal agent environment: an allowlist of host variables plus the workspace paths."""
+    source = os.environ if base_env is None else base_env
+    env = {k: source[k] for k in AGENT_ENV_ALLOWLIST if k in source}
+    env.update(
+        {
+            "HOME": str(home),
+            "APP_DIR": str(app_dir),
+            "PYTHONPATH": str(app_dir),
+            "TMPDIR": str(home / "tmp"),
+        }
+    )
+    return env
+
+
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    """Kill the agent and every tool process it started, then reap the agent."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def run_agent_process(
+    argv: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout_sec: float,
+) -> tuple[int | None, bool, str]:
+    """Run the agent in its own process group; on exit or timeout, kill anything it left running.
+
+    Returns `(exit_code, timed_out, output_tail)`. The whole group is killed before returning, so
+    no tool process can keep editing the workspace while the verifier runs.
+    """
+    # Output goes to a file, not a pipe: a background tool holding the pipe open would otherwise
+    # keep the agent "running" after it exits and let that tool finish its writes.
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as out_fh:
+        proc = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            env=env,
+            stdout=out_fh,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        timed_out = False
+        try:
+            proc.wait(timeout=timeout_sec)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        # Whether the agent exited or timed out, background tool processes may still be alive in
+        # its process group. Kill the whole group before the verifier runs.
+        _kill_process_group(proc)
+        out_fh.seek(0)
+        out = out_fh.read()
+    return (None if timed_out else proc.returncode), timed_out, (out or "")[-4000:]
+
+
+def build_docker_agent_argv(
+    *,
+    container_name: str,
+    image: str,
+    app_dir: Path,
+    models_json: Path,
+    pi_args: list[str],
+    network: str = "host",
+) -> list[str]:
+    """`docker run` command for one rollout: only the workspace and Pi's model config are mounted.
+
+    Hidden tests, oracle solutions, checkpoints and host credentials stay on the host. The proxy is
+    reached over the host network, so `network="host"` is the default; pass a dedicated Docker
+    network to restrict egress further.
+    """
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        container_name,
+        "--network",
+        network,
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
+        "--env",
+        "HOME=/home/agent",
+        "--env",
+        "APP_DIR=/app",
+        "--env",
+        "PYTHONPATH=/app",
+        "--tmpfs",
+        "/home/agent:rw,exec,mode=1777",
+        "--volume",
+        f"{app_dir}:/app:rw",
+        "--volume",
+        f"{models_json}:/home/agent/.pi/agent/models.json:ro",
+        "--workdir",
+        "/app",
+        image,
+        "pi",
+        *pi_args,
+    ]
+
+
 def run_colab_pi_rollout(
     task_dir: str | Path,
     task_index: int,
@@ -70,8 +188,18 @@ def run_colab_pi_rollout(
     timeout_sec: float = 600.0,
     reward_config: RewardConfig | None = None,
     pi_bin: str = "pi",
+    sandbox: str = "colab_local",
+    agent_image: str = DEFAULT_AGENT_IMAGE,
 ) -> ColabRolloutRecord:
-    """Run one Pi rollout on a Harbor task in a fresh temp directory and grade with `tests/test.sh`."""
+    """Run one Pi rollout on a Harbor task in a fresh temp directory and grade with `tests/test.sh`.
+
+    `sandbox="colab_local"` runs Pi on the host with a scrubbed environment in its own process
+    group. It is NOT a security boundary: the agent can still read any file the host user can.
+    `sandbox="docker"` runs Pi in a container that only sees the workspace (requires a Docker
+    daemon and the `pi-rl-base` image from `docker/Dockerfile.pi-base`).
+    """
+    if sandbox not in ("colab_local", "docker"):
+        raise ValueError(f"unsupported rollout sandbox: {sandbox!r}")
     tdir = Path(task_dir).resolve()
     app_src = tdir / "environment" / "app"
     instruction = (tdir / "instruction.md").read_text(encoding="utf-8")
@@ -93,35 +221,40 @@ def run_colab_pi_rollout(
         subprocess.run(["git", "add", "-A"], cwd=app_dir, check=True)
         subprocess.run(["git", "commit", "-q", "-m", "Initial task state"], cwd=app_dir, check=True)
 
-        # Rewrite `/app` references in instruction to the staged temp directory for Colab local mode.
-        local_instruction = instruction.replace("/app", str(app_dir))
-        (fake_home / ".pi" / "agent" / "models.json").write_text(
+        models_json = fake_home / ".pi" / "agent" / "models.json"
+        models_json.write_text(
             build_pi_models_json(proxy.base_url, session_id, model_id),
             encoding="utf-8",
         )
 
-        agent_env = {
-            **os.environ,
-            "HOME": str(fake_home),
-            "APP_DIR": str(app_dir),
-            "PYTHONPATH": str(app_dir),
-        }
-
-        timed_out = False
-        pi_exit_code: int | None = None
-        try:
-            proc = subprocess.run(
+        (fake_home / "tmp").mkdir(parents=True, exist_ok=True)
+        if sandbox == "docker":
+            container_name = f"pi-rollout-{session_id}"
+            argv = build_docker_agent_argv(
+                container_name=container_name,
+                image=agent_image,
+                app_dir=app_dir,
+                models_json=models_json,
+                pi_args=["--provider", "local", "--model", model_id, "--print", instruction],
+            )
+            try:
+                # The docker CLI itself needs the host env (DOCKER_HOST etc.); the container only
+                # receives the variables passed with --env in `build_docker_agent_argv`.
+                pi_exit_code, timed_out, agent_tail = run_agent_process(
+                    argv, cwd=app_dir, env=dict(os.environ), timeout_sec=timeout_sec
+                )
+            finally:
+                # Killing the docker CLI does not stop the container; stop it explicitly.
+                subprocess.run(["docker", "kill", container_name], capture_output=True, check=False)
+        else:
+            # Rewrite `/app` references in instruction to the staged temp directory for local mode.
+            local_instruction = instruction.replace("/app", str(app_dir))
+            pi_exit_code, timed_out, agent_tail = run_agent_process(
                 [pi_bin, "--provider", "local", "--model", model_id, "--print", local_instruction],
                 cwd=app_dir,
-                env=agent_env,
-                capture_output=True,
-                text=True,
-                timeout=timeout_sec,
-                check=False,
+                env=build_agent_env(home=fake_home, app_dir=app_dir),
+                timeout_sec=timeout_sec,
             )
-            pi_exit_code = proc.returncode
-        except subprocess.TimeoutExpired:
-            timed_out = True
 
         # Grade workspace using the task's hidden verifier (never copied into app_dir)
         verifier_env = {
@@ -171,4 +304,5 @@ def run_colab_pi_rollout(
             turns=[t.to_dict() for t in turns],
             pi_exit_code=pi_exit_code,
             verifier_output=(vproc.stdout + "\n" + vproc.stderr).strip(),
+            agent_output_tail=agent_tail,
         )
