@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/reallyugh/demo/traces/trajectory.schema.json",
+  "$id": "https://github.com/reallyugh/envs/traces/trajectory.schema.json",
   "title": "Trajectory (schema_version 1)",
   "description": "One attempt by one model on one task. Mirrors traces/schema.py. Files are JSONL, one trajectory per line.",
   "type": "object",

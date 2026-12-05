@@ -1,8 +1,35 @@
-# Qwen3.8-27B + Earendil Minimal Pi Harness — RL Environment & Coevolution Training
+# envs: agent environments, evals and RL post-training plumbing
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/reallyugh/demo/blob/main/notebooks/colab_qwen38_27b_pi_coevolve.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/reallyugh/envs/blob/main/notebooks/colab_qwen38_27b_pi_coevolve.ipynb)
 
-An end-to-end Harbor / OpenEnv RL environment and coevolution training stack following Hugging Face's [**`harness-adapters-at-scale`**](https://huggingface.co/blog/harness-adapters-at-scale) (`harness-hub/Qwen3.8-27B-pi-adapted`) recipe — configured to run **first on Google Colab** (zero AWS/GCP spend) and scale cleanly to a **2×GPU GCP VM** once free credits are available.
+Sandboxed tasks that a coding agent can be run, scored and trained against, plus the pieces
+around them: a trace pipeline for SFT data, a scored evaluation runner, and GRPO training paths
+(local vLLM + QLoRA, or Tinker's hosted LoRA training). The training design follows Hugging
+Face's [Harness Adapters at Scale](https://huggingface.co/blog/harness-adapters-at-scale) recipe:
+the agent harness (Earendil's minimal `pi`) runs unmodified and the trainer learns from what it
+actually did.
+
+| Path | What it is |
+|---|---|
+| `envs/` | 20 ops tasks (5 sysadmin, 5 Docker/OCI, 6 Kubernetes, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
+| `tasks/` | 4 more coding tasks in Harbor format (buggy repo + hidden `tests/test.sh`). |
+| `evals/` | Scored runs: fixed dev/test split, oracle and no-op baselines, reasoning-effort settings, served-model checks, resumable runs with a spend cap, reports. See [evals/README.md](evals/README.md). |
+| `traces/` | Agent loop, Tinker/OpenAI-compatible clients, trajectory schema, SFT filter, redacted trace storage. See [traces/README.md](traces/README.md). |
+| `src/pi_coevolve/`, `scripts/` | GRPO/QLoRA training (TRL, vLLM) and the Tinker port; design in [SPEC.md](SPEC.md). |
+| `safeagents/` | Guard that screens the agent's tool calls (no reading hidden tests, reward files or secrets). |
+| `viewer/` | Step-by-step HTML, images and videos of agent runs. See [viewer/README.md](viewer/README.md). |
+
+## Status
+
+Honest about what has and hasn't run:
+
+- **Run:** every sysadmin, Docker and coding task validates (the reference fix passes, doing
+  nothing fails). Eval baselines on the 8 coding tasks: reference fix **100**, no-op **0**
+  ([evals/results](evals/results/INDEX.md)). 76 offline tests pass.
+- **Partly run:** the 6 Kubernetes tasks were checked against a k3s API server, but no pod
+  started in the sandbox they were built in.
+- **Not run yet:** any model evaluation, any Tinker call, and any training. Those are the next
+  steps; results will be added to `evals/results` as they land.
 
 ---
 
@@ -177,6 +204,6 @@ This project follows Hugging Face's [**Harness Adapters at Scale**](https://hugg
 - **[vLLM](https://github.com/vllm-project/vllm)**: policy serving and the token/logprob capture.
 - **[Qwen](https://huggingface.co/Qwen)** models.
 
-What this repository adds on top: the phased single-GPU Colab path (vLLM ↔ 4-bit QLoRA GRPO), the capture proxy and `safeagents` guard, the Docker-free task backend, the coevolution loop and task qualification scripts, and the four seed repo tasks in `tasks/`.
+What this repository adds on top: the ops task environments and sandboxes in `envs/`, the evaluation runner in `evals/`, the trace pipeline in `traces/`, the Tinker port, the phased single-GPU Colab path (vLLM ↔ 4-bit QLoRA GRPO), the capture proxy and `safeagents` guard, the Docker-free task backend, the coevolution loop and task qualification scripts, the trace viewer, and the coding tasks in `tasks/` and `envs/tasks/swe/`.
 
 None of these projects or organizations endorse or maintain this repository.
