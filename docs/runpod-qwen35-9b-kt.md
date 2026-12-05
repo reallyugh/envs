@@ -29,6 +29,8 @@ The first end-to-end training run has not been verified.
 | Persistent volume mount | /workspace |
 | Code checkout | /root/envs, branch envs-dev |
 | Python environment | /root/train-venv |
+| Environment PyTorch | 2.14.0+cu130 |
+| Environment vLLM | 0.34.0 |
 
 The 128 CPUs and 1.5 TiB printed by nproc/free described host visibility. The cgroup values give the observed quota and limit at the inspected level. The 1 PB filesystem size shown by df for /workspace does not establish the purchased volume allocation.
 
@@ -93,7 +95,16 @@ Location: /root/train-venv/lib/python3.12/site-packages
 No broken requirements found.
 ```
 
-Package metadata and dependency checks passed. CUDA execution, vLLM serving and training have not yet been confirmed in this environment.
+Package metadata and dependency checks passed. A subsequent user-supplied check imported vLLM and completed a BF16 CUDA matrix multiplication:
+
+```text
+PyTorch: 2.14.0+cu130
+vLLM: 0.34.0
+GPU: NVIDIA RTX PRO 6000 Blackwell Server Edition
+BF16 GPU check passed: (512, 512)
+```
+
+This verifies the vLLM import and a synchronized BF16 operation in the virtual environment. vLLM serving, model loading, token/logprob capture and training remain unverified.
 
 ## Version discrepancy to resolve
 
@@ -101,9 +112,9 @@ pyproject.toml's train extra currently requires vllm>=0.22,<0.26. The manually i
 
 The 0.34.0 environment is experimental until the serving flags, token/logprob capture and LoRA reload have been exercised. No compatibility claim or change to the supported train-extra range is made here. Record the successful versions before deciding which range to support.
 
-## Next verification steps
+## Verification commands
 
-Run in the pod terminal with the environment active.
+The dependency check, vLLM import and BF16 GPU operation below passed in the pod. These commands are retained for reproduction after rebuilding the environment.
 
 ```bash
 source /root/train-venv/bin/activate
@@ -123,7 +134,7 @@ print("BF16 matrix multiply passed", tuple(y.shape))
 PY
 ```
 
-Then install Node.js 22, the pinned Pi harness and tmux if absent, and validate tasks.
+The next pending step is to install Node.js 22, the pinned Pi harness and tmux if absent, and validate tasks.
 
 ```bash
 apt-get update
@@ -182,7 +193,6 @@ Verify nonzero trained turns and the saved adapter before increasing --rounds to
 
 ## Evidence still pending
 
-- BF16 CUDA operation in the virtual environment.
 - Pi installation and validation output.
 - Successful vLLM startup with this recipe on Blackwell.
 - Captured rollout tokens/logprobs accepted by training.
