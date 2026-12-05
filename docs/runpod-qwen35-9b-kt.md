@@ -8,7 +8,7 @@ Run the existing phased Pi rollout and BF16 LoRA GRPO recipe on Qwen/Qwen3.5-9B 
 
 The API baseline records 45.8 overall and 41.7 test across eight coding tasks with three attempts each. A local pre-training baseline with matching decoding and harness settings is still needed for a controlled before/after comparison. The current training config includes all eight tasks, including the existing test tasks. Once used for training, those tasks cannot serve as a held-out evaluation of the trained adapter. Establish a separate held-out task set before claiming generalization.
 
-The first end-to-end training run has not been verified.
+The first round has started. vLLM is serving requests and the first two attempts have completed. Training and adapter persistence remain unverified.
 
 ## Pod and storage
 
@@ -24,7 +24,9 @@ The first end-to-end training run has not been verified.
 | Template PyTorch | 2.15.0+cu132 |
 | CPU quota | 1,530,000 / 100,000 = 15.3 CPU equivalents |
 | Memory cgroup limit | 214,999,998,464 bytes, approximately 200.2 GiB |
-| Memory usage at observation | 15,363,235,840 bytes, approximately 14.3 GiB |
+| Memory usage at first observation | 15,363,235,840 bytes, approximately 14.3 GiB |
+| Memory usage during rollouts | 39.0 GiB of 200.2 GiB |
+| User-reported GPU rental rate | $2.60/hour, December 5, 2026 |
 | Container disk | 100 GB, approximately 85 GB available before environment installation |
 | Persistent volume mount | /workspace |
 | Code checkout | /root/envs, branch envs-dev |
@@ -106,7 +108,7 @@ GPU: NVIDIA RTX PRO 6000 Blackwell Server Edition
 BF16 GPU check passed: (512, 512)
 ```
 
-This verifies the vLLM import and a synchronized BF16 operation in the virtual environment. vLLM serving, model loading, token/logprob capture and training remain unverified.
+This verifies the vLLM import and a synchronized BF16 operation in the virtual environment. Subsequent logs establish model loading and successful HTTP serving. Captured token/logprob correctness and training remain unverified.
 
 ## Version discrepancy to resolve
 
@@ -157,7 +159,7 @@ User-confirmed validation results:
 | tasks/ | 4 | PASS, oracle=1.0, noop=0.0, canary=0.0, replay=1.0 |
 | envs/tasks/swe/ | 4 | PASS, oracle=1.0, noop=0.0, canary=0.0, replay=1.0 |
 
-The next action is the first-round launch below. It has not yet run. On a rebuilt environment, stop at any failed verification and capture its error before launching the full round.
+The first-round command below has been launched. On a rebuilt environment, stop at any failed verification and capture its error before launching the full round.
 
 ## First round and trace collection
 
@@ -196,14 +198,79 @@ Expected artifacts from the driver and trainer, subject to successful execution:
 | packages.txt, code-commit.txt, recipe.yaml | Environment and recipe provenance |
 | round1-console.log | Console trace for the first attempted round |
 
-Do not commit raw runtime traces automatically. Review them for credentials, prompts, filesystem content and other private data before publication. Preserve failed runs for diagnosis. No GPU rollout or training traces have been produced or inspected in this setup session yet.
+Review raw runtime traces for credentials, prompts, filesystem content and other private data before publication. Preserve failed runs for diagnosis. The driver has reported completed GPU rollouts, but the raw traces.jsonl contents have not yet been inspected.
 
 Verify nonzero trained turns and the saved adapter before increasing --rounds to 3 with the same work directory. That requests three total rounds, resuming from saved completed-round state. Interrupted rounds may rerun their rollouts. Ensure checkpoint writes work on /workspace before relying on it for recovery.
 
 ## Evidence still pending
 
-- Successful vLLM startup with this recipe on Blackwell.
 - Captured rollout tokens/logprobs accepted by training.
 - Nonzero training update, adapter save and subsequent reload.
 - Matching local pre/post evaluations on a separate held-out set.
 - Verified checkpoint export or Hugging Face synchronization from this pod.
+
+## First-round progress evidence
+
+The active process uses checkout 09b93c7 and the sequential driver it loaded at launch. Pulling a concurrency change into the checkout does not change the running Python process. This round requests eight tasks with four attempts each, for 32 attempts.
+
+Observed vLLM startup excerpts on December 5, 2026:
+
+```text
+Loading weights took 2.06 seconds
+Using PunicaWrapperGPU.
+Model loading took 16.93 GiB memory and 16.983047 seconds
+Using FlashInfer for top-p & top-k sampling.
+```
+
+The log also warned about casting linear-attention normalization weights from FP32 to BF16 and using default LoRA kernel configurations. The process proceeded to successful serving. This establishes that those messages did not stop startup. It does not validate numerical equivalence with other dtypes or configurations.
+
+User-supplied server logs around 20:30–20:31 UTC showed HTTP 200 responses from /v1/chat/completions, generation throughput of approximately 72–80 tokens/second, one running request, no waiting requests, KV occupancy of 0.3–0.5%, and prefix-cache hit rates rising from approximately 74% to 82%. These are interval averages from the server logger. Prompt throughput of approximately 150–302 tokens/second is an interval average and does not measure peak prefill performance.
+
+A GPU snapshot showed 80,017 MiB allocated out of 97,887 MiB, 100% GPU utilization, and 340 W out of a 600 W power limit. The recipe reserves a vLLM budget of 0.85 of GPU memory. This reservation includes model/runtime/cache allocations. The model itself loaded into 16.93 GiB and the recipe uses BF16 with quantization disabled. The GPU utilization snapshot alone cannot distinguish compilation, warmup and inference.
+
+First two completed rollout summaries:
+
+```text
+=== Coevolution Round 1/1 (8 active tasks) ===
+[repo_cli.log-window] g=1/4 reward=0.0 shaped=0.0 tools=9 blocked=0
+[repo_cli.log-window] g=2/4 reward=0.0 shaped=0.0 tools=16 blocked=0
+```
+
+Zero-reward attempts establish verifier failures for those attempts. Mixed rewards within a task group are needed for relative learning signal. These two attempts do not establish the eventual group distribution, complete-round score or successful training.
+
+The intended remaining phases are rollout completion, task scoring/selection, vLLM shutdown, BF16 LoRA training, then adapter/metrics/state persistence. Release of the serving allocation before training is implemented in the driver and has not yet been observed in this session.
+
+## Reproduction helper for an existing pod
+
+[scripts/setup_runpod.sh](../scripts/setup_runpod.sh) captures the Python environment installation, pinned Pi installation, BF16 GPU check and eight task validations. It assumes a disposable existing GPU pod and a container-local checkout. Provision Node.js 22, npm and Python 3.12+ first using the manual commands above.
+
+```bash
+cd /root/envs
+bash scripts/setup_runpod.sh --help
+bash scripts/setup_runpod.sh
+```
+
+The helper installs Pi under /root/pi-harness rather than into the global npm prefix, and prints the PATH and environment activation commands to use before launching training. TRAIN_VENV, PI_PREFIX and PYTHON_BIN can override its defaults. It reuses an existing virtual environment and lets pip/npm satisfy the declared packages. It does not provide a full dependency lock. Save packages.txt from a successful run to establish exact resolved versions.
+
+The helper was checked with bash -n and its --help path was executed locally. Its installation and GPU checks have not been run as a script on the pod. The equivalent manual commands and observations above are the current evidence.
+
+This captures software setup for an existing pod. Provider resource provisioning, billing, stop/start operations and secrets remain manual. No Terraform or Runpod resource creation is included. GPU, CPU quota, RAM limit, template and storage layout are recorded in the machine table above.
+
+## Monitoring and persistence
+
+Use a second terminal while the tmux session continues:
+
+```bash
+tail -n 30 /workspace/runs/qwen35-9b/round1-console.log
+tail -n 30 /workspace/runs/qwen35-9b/round_00/vllm.log
+nvidia-smi
+cat /sys/fs/cgroup/cpu.max
+cat /sys/fs/cgroup/memory.current
+cat /sys/fs/cgroup/memory.max
+```
+
+The current GPU run has no measured completed-round duration. Per-attempt timeout is 900 seconds. Time estimates discussed during setup are planning estimates, not performance measurements.
+
+The command requests one total round. A successful exit should be followed by inspection of train_metrics.json, lora_modules.json, adapter/ and coevolution_state.json. Only then request three total rounds using the same work directory. Preserve the work directory before terminating or migrating the pod. Local disk caches and environments are rebuildable. A stopped pod releases its GPU allocation and may not immediately reacquire one.
+
+A parallel rollout implementation is being developed separately. Its source and tests must be reviewed before changing the next run. GPU batching can increase aggregate throughput while changing per-request latency and memory use, so record concurrency alongside future timing comparisons.
