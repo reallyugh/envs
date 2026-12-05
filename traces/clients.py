@@ -50,6 +50,7 @@ class ChatResponse:
     completion_token_ids: list[int] | None = None
     logprobs: list[float] | None = None
     usage_estimated: bool = False
+    served_model: str | None = None  # the model name the endpoint says answered, if it reports one
 
 
 class ChatClient(Protocol):
@@ -209,7 +210,8 @@ class OpenAICompatClient:
         pt = int(usage.get("prompt_tokens") or approx_tokens(messages))
         ct = int(usage.get("completion_tokens") or approx_tokens(content) + sum(approx_tokens(c.arguments) for c in calls))
         cached = int(((usage.get("prompt_tokens_details") or {}).get("cached_tokens")) or 0)
-        return ChatResponse(content, calls, choice.get("finish_reason"), pt, ct, cached, reasoning, usage_estimated=est)
+        return ChatResponse(content, calls, choice.get("finish_reason"), pt, ct, cached, reasoning, usage_estimated=est,
+                            served_model=resp.get("model"))
 
 
 class TinkerSDKClient:

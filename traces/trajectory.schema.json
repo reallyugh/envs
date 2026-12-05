@@ -10,7 +10,7 @@
     "id": {"type": "string"},
     "created_at": {"type": "number", "description": "Unix seconds"},
     "source": {"enum": ["teacher", "rollout", "hand_written"]},
-    "stop_reason": {"enum": ["completed", "max_steps", "timeout", "error", "budget"]},
+    "stop_reason": {"enum": ["completed", "max_steps", "timeout", "error", "budget", "refused", "truncated"]},
     "wall_time_s": {"type": "number"},
     "notes": {"type": "string"},
     "task": {

@@ -1,0 +1,43 @@
+{
+  "policy": "null",
+  "provider": null,
+  "model": "null",
+  "base_url": null,
+  "temperature": 0.6,
+  "max_tokens": 4096,
+  "tool_protocol": "auto",
+  "renderer": "qwen3",
+  "effort": null,
+  "effort_style": "openai",
+  "expect_served_model": null,
+  "split": "all",
+  "family": [
+    "swe"
+  ],
+  "task": null,
+  "reps": 1,
+  "max_steps": null,
+  "max_usd": 3.0,
+  "price_in": null,
+  "price_out": null,
+  "workers": 1,
+  "k8s_settle": 20,
+  "backend": "local",
+  "kind_name": null,
+  "kubeconfig": null,
+  "context": null,
+  "network": null,
+  "served_model_pin": null,
+  "updated_at": 1796493047.425258,
+  "estimated_spend_usd": 0.0,
+  "tasks": [
+    "swe/repo_cli.log-window",
+    "swe/repo_codec.canonical-json",
+    "swe/repo_fs.atomic-journal",
+    "swe/repo_stream.chunked-parser",
+    "swe/repo_duration.parse-durations",
+    "swe/repo_envsubst.default-expansion",
+    "swe/repo_retry.backoff-policy",
+    "swe/repo_semver.prerelease-order"
+  ]
+}
