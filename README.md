@@ -21,15 +21,25 @@ actually did.
 
 ## Status
 
-Honest about what has and hasn't run:
+- **Tasks:** every sysadmin, Docker and coding task validates (the reference fix passes, doing
+  nothing fails). The 6 Kubernetes tasks were checked against a k3s API server, but no pod started
+  in the sandbox they were built in.
+- **Evals (coding tasks, 3 attempts each, dev + test):** [evals/results](evals/results/INDEX.md)
 
-- **Run:** every sysadmin, Docker and coding task validates (the reference fix passes, doing
-  nothing fails). Eval baselines on the 8 coding tasks: reference fix **100**, no-op **0**
-  ([evals/results](evals/results/INDEX.md)). 76 offline tests pass.
-- **Partly run:** the 6 Kubernetes tasks were checked against a k3s API server, but no pod
-  started in the sandbox they were built in.
-- **Not run yet:** any model evaluation, any Tinker call, and any training. Those are the next
-  steps; results will be added to `evals/results` as they land.
+  | run | mean | test | dev | cost |
+  |---|---|---|---|---|
+  | reference fix (oracle) | 100.0 | 100.0 | 100.0 | – |
+  | do nothing (null) | 0.0 | 0.0 | 0.0 | – |
+  | DeepSeek V4.1 Flash (1017), medium effort, via OpenRouter | 83.3 | 83.3 | 83.3 | $0.018 for 24 attempts |
+
+  All four failures are consistent, not random: twice on `repo_cli.log-window` (blank and
+  malformed lines are counted differently from the spec) and twice on
+  `repo_stream.chunked-parser` (the decoder waits for the trailing CRLF instead of emitting the
+  chunk's bytes as soon as they arrive). In every failure the model ended in 5–6 steps and
+  reported the fix as verified without exercising that edge case.
+- **Not run yet:** the sysadmin, Docker and Kubernetes tasks against a model (they need Docker),
+  any Tinker call, and any training.
+- 76 offline tests pass (2 need optional extras and are skipped).
 
 ---
 

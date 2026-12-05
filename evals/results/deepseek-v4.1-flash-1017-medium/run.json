@@ -1,0 +1,43 @@
+{
+  "policy": "model",
+  "provider": "openai-compatible",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "base_url": "https://openrouter.ai/api/v1",
+  "temperature": 0.6,
+  "max_tokens": 4096,
+  "tool_protocol": "auto",
+  "renderer": "qwen3",
+  "effort": "medium",
+  "effort_style": "openrouter",
+  "expect_served_model": null,
+  "split": "all",
+  "family": [
+    "swe"
+  ],
+  "task": null,
+  "reps": 3,
+  "max_steps": null,
+  "max_usd": 1.0,
+  "price_in": 0.02,
+  "price_out": 0.2,
+  "workers": 1,
+  "k8s_settle": 20,
+  "backend": "local",
+  "kind_name": null,
+  "kubeconfig": null,
+  "context": null,
+  "network": null,
+  "served_model_pin": "deepseek/deepseek-v4.1-flash-1017",
+  "updated_at": 1796495914.9544578,
+  "estimated_spend_usd": 0.0182,
+  "tasks": [
+    "swe/repo_cli.log-window",
+    "swe/repo_codec.canonical-json",
+    "swe/repo_fs.atomic-journal",
+    "swe/repo_stream.chunked-parser",
+    "swe/repo_duration.parse-durations",
+    "swe/repo_envsubst.default-expansion",
+    "swe/repo_retry.backoff-policy",
+    "swe/repo_semver.prerelease-order"
+  ]
+}
