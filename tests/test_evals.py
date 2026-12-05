@@ -10,7 +10,7 @@ import pytest
 
 from envs import taskfmt
 from evals import report, splits, sweep
-from evals.run import AttemptError, ServedModelPin, effort_body, run
+from evals.run import AttemptError, ConfigMismatch, ServedModelPin, effort_body, run
 
 
 @dataclass
@@ -127,3 +127,37 @@ def test_sweep_plan_expands_models_and_efforts(tmp_path: Path):
     assert names == ["qwen3-8b", "qwen3.6-35b-a3b-low", "qwen3.6-35b-a3b-high", "local-llama-cpp"]
     argv = p[1][1]
     assert argv[argv.index("--effort") + 1] == "low" and argv.count("--family") == 2
+
+
+def test_resume_with_different_settings_is_refused(tmp_path: Path):
+    run([FakeTask("swe/a")], CFG, tmp_path, attempt=lambda *a: ok_row(100))
+    with pytest.raises(ConfigMismatch, match="effort"):
+        run([FakeTask("swe/a")], {**CFG, "effort": "high"}, tmp_path, attempt=lambda *a: ok_row(100))
+    # reps may grow between resumes
+    res = run([FakeTask("swe/a")], {**CFG, "reps": 3}, tmp_path, attempt=lambda *a: ok_row(100))
+    assert res["rows"] == 1 and res["already_done"] == 2
+
+
+def test_resumed_run_counts_earlier_spend_against_the_cap(tmp_path: Path):
+    from traces.budget import Budget, BudgetExceeded, Price
+
+    price = Price(1_000_000.0, 0.0)  # $1 per prompt token keeps the arithmetic obvious
+
+    def spend(task, rep, cfg, budget, pin, out):
+        budget.charge(1, 0)
+        return ok_row(100)
+
+    first = Budget(2.5, price)  # two reps at $1 each
+    run([FakeTask("swe/a")], CFG, tmp_path, attempt=spend, budget=first)
+    assert json.loads((tmp_path / "run.json").read_text())["estimated_spend_usd"] == 2.0
+
+    def guarded(task, rep, cfg, budget, pin, out):
+        try:
+            budget.check(1)  # the next call would cost $1: allowed only if spent <= $1.50
+        except BudgetExceeded as e:
+            raise AttemptError("budget", str(e)) from None
+        return spend(task, rep, cfg, budget, pin, out)
+
+    resumed = Budget(2.5, price)  # a fresh process: zero spend until run() restores it
+    res = run([FakeTask("swe/a"), FakeTask("swe/b")], CFG, tmp_path, attempt=guarded, budget=resumed)
+    assert resumed.spent >= 2.0 and res["rows"] == 0 and res["errors"] >= 1

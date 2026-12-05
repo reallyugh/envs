@@ -52,6 +52,26 @@ class AttemptError(Exception):
         self.kind, self.calls = kind, calls or []
 
 
+class ConfigMismatch(Exception):
+    """A resume whose evaluation-defining settings differ from the saved run."""
+
+
+# Settings that define what a run measures. Resuming with any of them changed would mix two
+# experiments under one label, so it is refused. Reps, workers, task selection and the spend
+# cap may change between resumes.
+IDENTITY_KEYS = ("policy", "provider", "model", "base_url", "effort", "effort_style", "temperature",
+                 "max_tokens", "tool_protocol", "renderer", "max_steps")
+
+
+def check_resume(prev: dict, cfg: dict) -> None:
+    if not prev:
+        return
+    diff = {k: (prev.get(k), cfg.get(k)) for k in IDENTITY_KEYS if prev.get(k) != cfg.get(k)}
+    if diff:
+        shown = ", ".join(f"{k}: saved {a!r}, now {b!r}" for k, (a, b) in diff.items())
+        raise ConfigMismatch(f"this --out holds a run with different settings ({shown}); use a new --out")
+
+
 class ServedModelPin:
     """Pins the first served model name of a run; any other name later is an error."""
 
@@ -176,6 +196,10 @@ def run(tasks: list, cfg: dict, out: Path, attempt: Callable | None = None, budg
     rows_path, err_path = out / "rollouts.jsonl", out / "errors.jsonl"
     done = {key(r["task"], r["rep"]) for r in read_jsonl(rows_path)}
     prev = json.loads((out / "run.json").read_text()) if (out / "run.json").exists() else {}
+    check_resume(prev, cfg)
+    if budget is not None and prev.get("estimated_spend_usd"):
+        # --max-usd caps the run as a whole, so a resume starts from what was already spent.
+        budget.spent = float(prev["estimated_spend_usd"])
     pin = ServedModelPin(cfg.get("expect_served_model") or prev.get("served_model_pin"))
     lock = threading.Lock()
     stop = threading.Event()
@@ -208,7 +232,8 @@ def run(tasks: list, cfg: dict, out: Path, attempt: Callable | None = None, budg
         results = list(ex.map(one, jobs))
     meta = {k: v for k, v in cfg.items() if k != "api_key_env"}
     meta.update({"served_model_pin": pin.value, "updated_at": time.time(),
-                 "estimated_spend_usd": round(getattr(budget, "spent", 0.0), 4) + prev.get("estimated_spend_usd", 0.0),
+                 "estimated_spend_usd": round(getattr(budget, "spent", 0.0), 4) if budget is not None
+                 else prev.get("estimated_spend_usd", 0.0),
                  "tasks": [t.id for t in tasks]})
     from traces.storage import write_json
     write_json(out / "run.json", meta)
@@ -279,7 +304,11 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out)
     split_of = splits.load()
     print(f"{len(tasks)} tasks x {args.reps} reps, policy {args.policy}" + (f" {args.provider}:{args.model}" if args.model else ""))
-    summary = run(tasks, cfg, out, budget=budget, split_of=split_of)
+    try:
+        summary = run(tasks, cfg, out, budget=budget, split_of=split_of)
+    except ConfigMismatch as e:
+        print(str(e), file=sys.stderr)
+        return 2
     print(json.dumps(summary))
     report.write_run(out)
     return 0
