@@ -27,6 +27,27 @@ from pi_coevolve.training_data import (
 )
 
 
+def lora_attachment_report(model) -> dict:
+    """Which modules carry LoRA weights, grouped by module name and by layer."""
+    import re
+    from collections import Counter
+
+    names = sorted({n.rsplit(".lora_A", 1)[0] for n, _ in model.named_parameters() if ".lora_A" in n})
+    by_suffix = Counter(n.rsplit(".", 1)[-1] for n in names)
+    layers: dict[int, set[str]] = {}
+    for n in names:
+        m = re.search(r"\.layers\.(\d+)\.", n)
+        if m:
+            layers.setdefault(int(m.group(1)), set()).add(n.rsplit(".", 1)[-1])
+    attn = {"q_proj", "k_proj", "v_proj", "o_proj"}
+    return {
+        "count": len(names),
+        "by_suffix": dict(sorted(by_suffix.items())),
+        "layers_without_attention_lora": sorted(i for i, mods in layers.items() if not mods & attn),
+        "modules": names,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model", default="Qwen/Qwen3.8-27B")
@@ -43,6 +64,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--epochs", type=int, default=1)
     p.add_argument("--load-in-4bit", action="store_true", default=True)
     p.add_argument("--no-4bit", dest="load_in_4bit", action="store_false")
+    p.add_argument("--lora-report", type=pathlib.Path, default=None,
+                   help="Write which modules LoRA attached to (JSON). Hybrid full/linear-attention models "
+                        "such as Qwen3.5/3.8 may have no q/k/v_proj in their linear-attention layers.")
     p.add_argument("--metrics-out", type=pathlib.Path, default=None)
     return p.parse_args()
 
@@ -127,6 +151,14 @@ def main() -> int:
             task_type="CAUSAL_LM",
         )
         model = get_peft_model(model, lora_cfg)
+
+    report = lora_attachment_report(model)
+    print(f"[colab-grpo] LoRA attached to {report['count']} modules: {report['by_suffix']}")
+    if report["layers_without_attention_lora"]:
+        print(f"[colab-grpo] layers with MLP LoRA but no attention LoRA: {report['layers_without_attention_lora']}")
+    if args.lora_report:
+        args.lora_report.parent.mkdir(parents=True, exist_ok=True)
+        args.lora_report.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     model.train()
     optimizer = torch.optim.AdamW(

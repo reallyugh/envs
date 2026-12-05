@@ -10,6 +10,9 @@ runs/
 out/
 logs/
 *.jsonl
+# Eval results are published with their rows so reports can be rebuilt.
+!evals/results/**/rollouts.jsonl
+!evals/results/**/errors.jsonl
 .env
 coevolution_state.json
 qualified_indices.txt

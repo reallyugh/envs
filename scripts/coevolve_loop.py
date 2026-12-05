@@ -11,7 +11,8 @@ Supports Google Colab single-GPU phased mode (`--mode colab`, zero AWS/GCP spend
     5. Shut down vLLM to release 100% of Colab GPU VRAM.
     6. Qualify tasks, retire mastered (100%) tasks into holdout, interleave active frontier.
     7. Run `scripts/train_colab_qlora_grpo.py` (4-bit NF4 QLoRA clipped GRPO) on exact traces.
-    8. Persist `coevolution_state.json` and mirror checkpoints to Google Drive if mounted.
+    8. Persist `coevolution_state.json`, `metrics.csv` and `metrics.md`. The Colab notebook pushes
+       them with the adapters to a private Hugging Face repo between rounds (no Google Drive).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from pi_coevolve.coevolve import (
     select_next_curriculum,
     summarize_rollouts_by_task,
     sync_dir,
+    write_metrics,
 )
 from pi_coevolve.colab_sandbox import run_colab_pi_rollout
 from pi_coevolve.config import load_recipe_config
@@ -139,7 +141,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--vllm-port", type=int, default=8000)
     p.add_argument("--proxy-port", type=int, default=8100)
     p.add_argument("--skip-validation", action="store_true")
-    p.add_argument("--drive-root", type=Path, default=None, help="Optional Google Drive directory to mirror checkpoints")
+    p.add_argument("--drive-root", type=Path, default=None,
+                   help="Optional directory to mirror the work dir into after each round. The Colab notebook "
+                        "does not use it: it pushes to a private Hugging Face repo instead of mounting Drive.")
     p.add_argument(
         "--eval-only",
         action="store_true",
@@ -178,10 +182,10 @@ def main() -> int:
             "defaults do not apply and local vLLM support for Inkling 2 Mini is unconfirmed."
         )
 
-    tasks_root = Path(str(cfg.dataset.get("local_tasks_dir", "tasks")))
-    all_tasks = discover_harbor_tasks(tasks_root)
+    task_roots = cfg.dataset.get("local_tasks_dirs") or [cfg.dataset.get("local_tasks_dir", "tasks")]
+    all_tasks = [t for root in task_roots for t in discover_harbor_tasks(Path(str(root)))]
     if not all_tasks:
-        print(f"[coevolve] no Harbor tasks found in {tasks_root}", file=sys.stderr)
+        print(f"[coevolve] no Harbor tasks found in {task_roots}", file=sys.stderr)
         return 2
 
     if not args.skip_validation:
@@ -281,6 +285,9 @@ def main() -> int:
         tool_vals = [r["tool_call_count"] for r in rollouts if r.get("tool_call_count") is not None]
         mean_tools = sum(tool_vals) / len(tool_vals) if tool_vals else None
         blocked_total = sum(int(r.get("blocked_tool_call_count", 0)) for r in rollouts)
+        env_rewards = [float(r["env_reward"]) for r in rollouts if r.get("env_reward") is not None]
+        mean_reward = sum(env_rewards) / len(env_rewards) if env_rewards else None
+        pass_rate = sum(1 for x in env_rewards if x >= 1.0) / len(env_rewards) if env_rewards else None
 
         # Phase 3: Run 4-bit QLoRA GRPO update on captured traces
         adapter_out = round_dir / "adapter"
@@ -312,6 +319,8 @@ def main() -> int:
             str(cfg.grpo.get("epochs_per_round", 1)),
             "--metrics-out",
             str(metrics_out),
+            "--lora-report",
+            str(round_dir / "lora_modules.json"),
         ]
         if not cfg.model.get("load_in_4bit", True):
             train_cmd.append("--no-4bit")
@@ -345,12 +354,16 @@ def main() -> int:
                 blocked_tool_calls=blocked_total,
                 trained_groups=int(train_metrics.get("trained_groups", 0)),
                 mean_loss=train_metrics.get("mean_loss"),
+                mean_reward=round(mean_reward, 4) if mean_reward is not None else None,
+                pass_rate=round(pass_rate, 4) if pass_rate is not None else None,
             )
         )
         active_names = next_curriculum or active_names
         state.next_curriculum = list(active_names)
         state.current_round = round_idx + 1
         state.save(state_path)
+        csv_path, _ = write_metrics(state, work_dir)
+        print(f"[coevolve] round {round_idx + 1}: pass rate {pass_rate}, mean reward {mean_reward} -> {csv_path}")
         _sync_to_drive(work_dir, drive_root)
 
     print(f"\n[coevolve] completed {state.current_round} round(s). Latest adapter: {state.latest_adapter_path}")

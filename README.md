@@ -63,7 +63,7 @@ vLLM Policy (Qwen/Qwen3.8-27B + LoRA r=32 alpha=64, thinking=OFF, temp=0.8)
 Hidden Verifier (tests/test.sh -> reward.txt) + 0.1 Tool-Efficiency Bonus
   ▼
 Coevolution GRPO Update
-  ├── Google Colab (1×GPU): Phased vLLM -> unload -> 4-bit NF4 QLoRA GRPO -> Google Drive sync
+  ├── Google Colab (1×GPU): Phased vLLM -> unload -> LoRA GRPO (BF16 at 9B, 4-bit at 27B) -> push to a private HF repo
   └── GCP / HF Jobs (2×GPU): Live TRL HarnessAsyncGRPOTrainer (GPU 0 vLLM, GPU 1 Trainer)
 ```
 
@@ -94,17 +94,17 @@ python scripts/hosted_rl_loop.py --config configs/hosted_tinker_inkling2_mini.ya
 The Colab path below is eval-only for Inkling models: `scripts/train_colab_qlora_grpo.py` refuses
 them, because bitsandbytes QLoRA can't train Inkling's NVFP4/MXFP8 experts.
 
-## Quickstart on Google Colab (Zero AWS/GCP Spend)
+## GRPO on Google Colab (Qwen3.5-9B by default)
 
-1. Open [`notebooks/colab_qwen38_27b_pi_coevolve.ipynb`](notebooks/colab_qwen38_27b_pi_coevolve.ipynb) directly in Google Colab.
-2. Pick a GPU runtime:
-   - **Free T4 (16 GB) / L4 (24 GB)**: auto-selects [`configs/colab_t4_smoke.yaml`](configs/colab_t4_smoke.yaml) (`Qwen/Qwen3.5-2B`) to verify the full Pi + CaptureProxy + SafeAgents + QLoRA GRPO coevolution loop at \$0 cost.
-   - **Colab Pro A100 (40/80 GB) / H100 (80 GB)**: auto-selects [`configs/colab_single_gpu.yaml`](configs/colab_single_gpu.yaml) (`Qwen/Qwen3.8-27B`, 4-bit NF4 QLoRA, phased vLLM ↔ Trainer so VRAM never OOMs).
-3. Run the cells to:
-   - Mount Google Drive (`/content/drive/MyDrive/qwen38-pi-coevolve`) so checkpoints and `coevolution_state.json` survive disconnects.
-   - Install Node.js 22 + `@earendil-works/pi-coding-agent@1.5.2`.
-   - Validate all Harbor tasks locally without Docker (`python scripts/validate_envs.py --tasks-dir tasks --backend local`).
-   - Run multi-round coevolution (`python scripts/coevolve_loop.py`).
+**Not run end to end yet.** Expect the first session to need debugging.
+
+1. Open [`notebooks/colab_qwen38_27b_pi_coevolve.ipynb`](notebooks/colab_qwen38_27b_pi_coevolve.ipynb) in Colab and pick a GPU:
+   - **A100 80GB / H100 80GB**: [`configs/colab_qwen35_9b.yaml`](configs/colab_qwen35_9b.yaml), `Qwen/Qwen3.5-9B` in BF16 with LoRA r=32/alpha=64 on q/k/v/o/gate/up/down (the settings of the released `harness-hub/Qwen3.8-27B-pi-adapted` adapter). The 8 coding tasks × 4 rollouts per round, 3 rounds.
+   - **T4 / L4**: [`configs/colab_t4_smoke.yaml`](configs/colab_t4_smoke.yaml), `Qwen/Qwen3.5-2B`, a cheap smoke test of the loop.
+   - Qwen3.8-27B ([`configs/colab_single_gpu.yaml`](configs/colab_single_gpu.yaml), 4-bit QLoRA) is the next step up. Qwen3.5 and Qwen3.8 are both `model_type: qwen3_5` (hybrid full/linear attention), so they share vLLM flags such as `--mamba-cache-mode align`.
+2. **Checkpoints go to a private Hugging Face repo, not Google Drive.** Mounting Drive in Colab exposes your whole My Drive to the agent's shell. Create a private model repo and a fine-grained token with write access to that repo only, add it as the Colab secret `HF_TOKEN`, and set `HF_REPO` in the notebook. After every round the notebook pushes the adapter, `coevolution_state.json`, `metrics.csv` and `metrics.md` ([`src/pi_coevolve/hub_sync.py`](src/pi_coevolve/hub_sync.py)), and it pulls them back first so a disconnected session resumes. The token stays in the notebook's memory: never in an environment variable, a command line or a file.
+3. The agent's tool calls are screened for `/content/drive`, stored Hugging Face tokens and `/proc/*/environ|cmdline|mem`, and both the agent and the hidden-test run get an environment without credentials.
+4. Each training step writes `round_*/lora_modules.json`, listing which modules LoRA attached to. On these hybrid models the linear-attention layers may have no `q/k/v_proj`, so only the full-attention layers get attention LoRA while every layer's MLP does.
 
 ### Why No Docker Is Needed in Colab
 
