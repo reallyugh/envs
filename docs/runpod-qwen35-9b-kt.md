@@ -31,6 +31,8 @@ The first end-to-end training run has not been verified.
 | Python environment | /root/train-venv |
 | Environment PyTorch | 2.14.0+cu130 |
 | Environment vLLM | 0.34.0 |
+| Node.js | 22.23.5 |
+| Pi harness | 1.5.2 |
 
 The 128 CPUs and 1.5 TiB printed by nproc/free described host visibility. The cgroup values give the observed quota and limit at the inspected level. The 1 PB filesystem size shown by df for /workspace does not establish the purchased volume allocation.
 
@@ -134,7 +136,7 @@ print("BF16 matrix multiply passed", tuple(y.shape))
 PY
 ```
 
-The next pending step is to install Node.js 22, the pinned Pi harness and tmux if absent, and validate tasks.
+Node.js 22.23.5 and Pi 1.5.2 were installed successfully. Both task validation commands below passed. The commands are retained for reproduction.
 
 ```bash
 apt-get update
@@ -148,7 +150,14 @@ python scripts/validate_envs.py --tasks-dir tasks --backend local
 python scripts/validate_envs.py --tasks-dir envs/tasks/swe --backend local
 ```
 
-Stop at a failed verification and capture its error before launching the full round.
+User-confirmed validation results:
+
+| Task root | Tasks | Result for every task |
+|---|---|---|
+| tasks/ | 4 | PASS, oracle=1.0, noop=0.0, canary=0.0, replay=1.0 |
+| envs/tasks/swe/ | 4 | PASS, oracle=1.0, noop=0.0, canary=0.0, replay=1.0 |
+
+The next action is the first-round launch below. It has not yet run. On a rebuilt environment, stop at any failed verification and capture its error before launching the full round.
 
 ## First round and trace collection
 
@@ -193,7 +202,6 @@ Verify nonzero trained turns and the saved adapter before increasing --rounds to
 
 ## Evidence still pending
 
-- Pi installation and validation output.
 - Successful vLLM startup with this recipe on Blackwell.
 - Captured rollout tokens/logprobs accepted by training.
 - Nonzero training update, adapter save and subsequent reload.
