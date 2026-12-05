@@ -140,6 +140,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--proxy-port", type=int, default=8100)
     p.add_argument("--skip-validation", action="store_true")
     p.add_argument("--drive-root", type=Path, default=None, help="Optional Google Drive directory to mirror checkpoints")
+    p.add_argument(
+        "--eval-only",
+        action="store_true",
+        help="Roll out and score tasks without training (always on for Inkling models)",
+    )
     return p.parse_args()
 
 
@@ -161,6 +166,17 @@ def main() -> int:
         print(f"[coevolve] resumed from round {state.current_round}, adapter={state.latest_adapter_path}")
     else:
         state = CoevolutionState(model_name=str(cfg.model["name"]), harness=str(cfg.harness.get("name", "pi")))
+
+    model_family = cfg.model_family
+    if "inkling" in str(cfg.model.get("name", "")).lower():
+        model_family = "inkling"
+    eval_only = bool(args.eval_only) or model_family == "inkling"
+    if model_family == "inkling":
+        print(
+            "[coevolve] Inkling model: the Colab path is eval-only. Train with scripts/hosted_rl_loop.py on Tinker. "
+            "Set model.tool_call_parser / reasoning_parser / vllm_extra_args for Inkling yourself; the Qwen "
+            "defaults do not apply and local vLLM support for Inkling 2 Mini is unconfirmed."
+        )
 
     tasks_root = Path(str(cfg.dataset.get("local_tasks_dir", "tasks")))
     all_tasks = discover_harbor_tasks(tasks_root)
@@ -237,6 +253,7 @@ def main() -> int:
                                 reward_config=reward_cfg,
                                 sandbox=rollout_sandbox,
                                 agent_image=str(cfg.harness.get("agent_image", "pi-rl-base:1.5.2")),
+                                model_family=model_family,
                             )
                             row = rec.to_dict()
                             rollouts.append(row)
@@ -301,8 +318,12 @@ def main() -> int:
         if state.latest_adapter_path:
             train_cmd.extend(["--init-adapter", state.latest_adapter_path])
 
-        subprocess.run(train_cmd, check=True)
-        train_metrics = json.loads(metrics_out.read_text(encoding="utf-8")) if metrics_out.exists() else {}
+        if eval_only:
+            print("[coevolve] eval-only: skipping the training step")
+            train_metrics = {}
+        else:
+            subprocess.run(train_cmd, check=True)
+            train_metrics = json.loads(metrics_out.read_text(encoding="utf-8")) if metrics_out.exists() else {}
 
         if adapter_out.exists() and (adapter_out / "adapter_config.json").is_file():
             state.latest_adapter_path = str(adapter_out)

@@ -43,13 +43,15 @@ class ColabRolloutRecord:
     pi_exit_code: int | None = None
     verifier_output: str = ""
     agent_output_tail: str = ""
+    # Which tokenizer the turns' token IDs belong to ("qwen3" for the local vLLM recipe).
+    model_family: str = "qwen3"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 def build_pi_models_json(base_url: str, api_key: str, model_id: str) -> str:
-    """Build Pi's models.json pinning `api: openai-completions` (required for Qwen3.8-27B-pi)."""
+    """Build Pi's models.json pinning `api: openai-completions` (the capture proxy and shim speak it)."""
     payload = {
         "providers": {
             "local": {
@@ -190,6 +192,7 @@ def run_colab_pi_rollout(
     pi_bin: str = "pi",
     sandbox: str = "colab_local",
     agent_image: str = DEFAULT_AGENT_IMAGE,
+    model_family: str = "qwen3",
 ) -> ColabRolloutRecord:
     """Run one Pi rollout on a Harbor task in a fresh temp directory and grade with `tests/test.sh`.
 
@@ -305,4 +308,5 @@ def run_colab_pi_rollout(
             pi_exit_code=pi_exit_code,
             verifier_output=(vproc.stdout + "\n" + vproc.stderr).strip(),
             agent_output_tail=agent_tail,
+            model_family=model_family,
         )
