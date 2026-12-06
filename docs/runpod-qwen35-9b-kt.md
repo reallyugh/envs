@@ -1,6 +1,6 @@
 # Runpod Qwen3.5-9B training handoff
 
-Updated December 5, 2026. This document records the interactive setup and user-supplied terminal evidence. Full GPU training validation remains pending.
+Updated December 6, 2026. This document records the interactive setup and user-supplied terminal evidence. Full GPU training validation remains pending.
 
 ## Goal and current status
 
@@ -273,4 +273,55 @@ The current GPU run has no measured completed-round duration. Per-attempt timeou
 
 The command requests one total round. A successful exit should be followed by inspection of train_metrics.json, lora_modules.json, adapter/ and coevolution_state.json. Only then request three total rounds using the same work directory. Preserve the work directory before terminating or migrating the pod. Local disk caches and environments are rebuildable. A stopped pod releases its GPU allocation and may not immediately reacquire one.
 
-A parallel rollout implementation is being developed separately. Its source and tests must be reviewed before changing the next run. GPU batching can increase aggregate throughput while changing per-request latency and memory use, so record concurrency alongside future timing comparisons.
+Bounded parallel rollouts were committed on envs-dev at f5166991b1d85dd95994c9c39bd70ca6aeedc877. The driver now honors grpo.max_concurrent_rollouts (4 in the 9B recipe). This source change does not alter the older running process. GPU execution of this concurrency path remains unverified in this handoff. GPU batching can increase aggregate throughput while changing per-request latency and memory use, so record concurrency alongside future timing comparisons.
+
+## Infrastructure baseline and recorded launches
+
+[infra/runpod/profile.json](../infra/runpod/profile.json) records the observed hardware,
+software, storage paths and local service ports as machine-readable configuration.
+Secure Cloud is the requirement for future provisioning; the historical pod's cloud
+classification was not captured. The profile is an inventory and desired setup contract,
+not an executable provider resource definition. Volume ID, datacenter, purchased capacity,
+image digest and a complete dependency lock remain missing. Do not infer those from df
+or substitute guessed values into a provisioning request.
+
+After setup, use [scripts/run_runpod.sh](../scripts/run_runpod.sh) inside tmux:
+
+```bash
+cd /root/envs
+bash scripts/run_runpod.sh --help
+bash scripts/run_runpod.sh 1
+# After inspecting the first round's training/checkpoint evidence:
+bash scripts/run_runpod.sh 3
+```
+
+Each invocation creates a separate launch directory under the work directory, containing
+the copied recipe/profile, Git revision, working-tree status, resolved Python packages,
+GPU identity, requested total rounds, console log and driver exit code. The driver reads
+that copied recipe. Relative task paths still resolve from the repository root.
+Keep the checkout clean for reproducibility; working-tree status records changed paths,
+not their contents. Runtime records stay outside Git and require review before sharing.
+
+The wrapper checks that /workspace is a mount point. That does not establish the volume's
+persistence lifecycle or backup status. It locks the work directory against a second
+wrapper launch; it cannot detect a manually started driver or protect different work
+directories sharing the GPU and ports. Check tmux and processes before starting.
+Interrupted rounds can overwrite their existing trace/server files when rerun. Copy
+the entire work directory to an archival location before retrying a failed round.
+
+The shell syntax, help path and rejection of invalid round counts were checked locally.
+The wrapper has not run on a GPU pod. No provisioning, paid GPU launch, pod stop or
+checkpoint export was performed as part of this commit.
+
+For shutdown, let the round finish if the remaining budget permits, inspect the training
+metrics and adapter files, and copy the work directory to independently retained storage.
+Verify that copy by listing and reading the checkpoint and state at its destination.
+Then stop the pod in the provider console and confirm its displayed stopped state.
+Do not terminate or delete the pod/volume based solely on a local path existing.
+The wrapper does not stop billing automatically or enforce a dollar budget.
+
+The 9B recipe is BF16 LoRA, with quantization disabled in both phases. Despite the trainer's
+QLoRA filename, this particular profile is not a 4-bit QLoRA run. Successful launch or a
+saved adapter alone is insufficient to claim learning: inspect accepted groups, nonzero
+trained turns, finite loss, adapter attachment and reload, then compare matched
+before/after runs. Existing training tasks cannot measure held-out generalization.
