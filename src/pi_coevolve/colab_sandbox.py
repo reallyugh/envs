@@ -72,6 +72,16 @@ AGENT_ENV_ALLOWLIST: tuple[str, ...] = ("PATH", "LANG", "LC_ALL", "TERM", "TZ")
 DEFAULT_AGENT_IMAGE = "pi-rl-base:1.5.2"
 
 
+_SECRET_SUFFIXES = ("_TOKEN", "_API_KEY", "_SECRET", "_PASSWORD", "_KEY")
+_SECRET_PREFIXES = ("HF_", "HUGGING_FACE", "AWS_", "GOOGLE_", "OPENAI", "ANTHROPIC", "OPENROUTER", "TINKER")
+
+
+def scrub_secrets(env: "os._Environ[str] | dict[str, str]") -> dict[str, str]:
+    """Copy of ``env`` without anything that looks like a credential."""
+    return {k: v for k, v in env.items()
+            if not (k.upper().endswith(_SECRET_SUFFIXES) or k.upper().startswith(_SECRET_PREFIXES))}
+
+
 def build_agent_env(*, home: Path, app_dir: Path, base_env: dict[str, str] | None = None) -> dict[str, str]:
     """Minimal agent environment: an allowlist of host variables plus the workspace paths."""
     source = os.environ if base_env is None else base_env
@@ -260,8 +270,10 @@ def run_colab_pi_rollout(
             )
 
         # Grade workspace using the task's hidden verifier (never copied into app_dir)
+        # The verifier imports code the agent wrote, so it gets the same secret-free view of the
+        # host environment as the agent rather than the notebook's full environment.
         verifier_env = {
-            **os.environ,
+            **scrub_secrets(os.environ),
             "APP_DIR": str(app_dir),
             "TESTS_DIR": str((tdir / "tests").resolve()),
             "VERIFIER_LOG_DIR": str(logs_dir),
