@@ -1,0 +1,60 @@
+name: Live Kubernetes solutions
+on:
+  pull_request:
+    paths:
+      - 'envs/**/*.py'
+      - 'envs/tasks/k8s/**'
+      - 'envs/toolbox/**'
+      - '.github/workflows/live-kind.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-kind-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      KUBECONFIG: ${{ runner.temp }}/kind-config
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Create disposable cluster and build task toolbox
+        run: |
+          kind version
+          kind create cluster --name tb --wait 120s
+          docker build -t tb-toolbox:latest -f envs/toolbox/Dockerfile envs
+      - name: Smoke test scheduling, DNS and Service routing
+        run: |
+          kubectl rollout status deployment/coredns -n kube-system --timeout=90s
+          kubectl run web --image=busybox:1.36.1 --port=8080 --command -- sh -ec 'echo ready >/tmp/index.html; exec httpd -f -p 8080 -h /tmp'
+          kubectl expose pod web --port=8080
+          kubectl run client --image=busybox:1.36.1 --command -- sleep 300
+          kubectl wait --for=condition=Ready pod/web pod/client --timeout=120s
+          for attempt in {1..12}; do
+            if kubectl exec client -- wget -T 3 -qO- http://web.default.svc.cluster.local:8080/ | grep -qx ready; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Require broken fixtures to fail and reference solutions to pass
+        run: |
+          python3 -m envs.runner list --family k8s > tasks.txt
+          cat tasks.txt
+          test "$(grep -c '^k8s/' tasks.txt)" -ge 6
+          python3 -m envs.runner validate --family k8s --backend kind --kind-name tb
+      - name: Diagnose cluster failures
+        if: failure()
+        run: |
+          kubectl get nodes,pods,svc -A -o wide
+          kubectl get events -A --sort-by=.metadata.creationTimestamp | tail -100
+      - name: Remove cluster
+        if: always()
+        run: kind delete cluster --name tb
