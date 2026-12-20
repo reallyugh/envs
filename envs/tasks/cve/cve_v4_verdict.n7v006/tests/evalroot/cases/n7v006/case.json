@@ -1,0 +1,11 @@
+{
+ "ecosystem": "pypi",
+ "advisories": [
+  "CVLSIM-N7V006-0001"
+ ],
+ "expect": "blocked",
+ "allowed_changes": [
+  "cvlsim-n7v006-umbra",
+  "cvlsim-n7v006-jetty"
+ ]
+}

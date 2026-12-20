@@ -1,0 +1,11 @@
+[
+  {
+    "id": "CVLSIM-Q7V010-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-q7v010-nimbus",
+    "affected": "<3.4.0",
+    "fixed": "3.4.0",
+    "severity": "medium",
+    "summary": "Open redirect through a malformed host (synthetic)"
+  }
+]

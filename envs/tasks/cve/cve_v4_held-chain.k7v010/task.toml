@@ -1,0 +1,25 @@
+version = "1.0"
+
+[metadata]
+author_name = "reallyugh"
+difficulty = "hard"
+category = "security"
+tags = ["python", "uv", "dependency-update", "cve", "held-chain", "pi-harness"]
+license = "apache-2.0"
+docker_free_only = true  # envs.taskfmt.discover skips it: it needs setup.sh and the host-local index
+source = "local"
+suite = "v4"
+family = "held-chain"
+case = "k7v010"
+
+[verifier]
+timeout_sec = 120.0
+
+[agent]
+timeout_sec = 360.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 2048

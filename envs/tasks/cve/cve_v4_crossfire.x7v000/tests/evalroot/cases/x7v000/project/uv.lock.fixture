@@ -1,0 +1,129 @@
+version = 1
+revision = 3
+requires-python = "==3.12.*"
+
+[[package]]
+name = "colorama"
+version = "0.4.6"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/colorama/0.4.6/colorama-0.4.6-py2.py3-none-any.whl", hash = "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6" },
+]
+
+[[package]]
+name = "cvlsim-x7v000-harbor"
+version = "2.1.5"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+dependencies = [
+    { name = "cvlsim-x7v000-trellis" },
+]
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/cvlsim-x7v000-harbor/2.1.5/cvlsim_x7v000_harbor-2.1.5-py3-none-any.whl", hash = "sha256:6e0b4b76a0ff07555b5ac983eb324738629b676b18a596ef6b441e0bcf465f66" },
+]
+
+[[package]]
+name = "cvlsim-x7v000-keystone"
+version = "1.4.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+dependencies = [
+    { name = "cvlsim-x7v000-prism" },
+]
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/cvlsim-x7v000-keystone/1.4.0/cvlsim_x7v000_keystone-1.4.0-py3-none-any.whl", hash = "sha256:527d637e9119ae51269dd1a2cc8bc85363b3321805fba70914b676d411dd1228" },
+]
+
+[[package]]
+name = "cvlsim-x7v000-prism"
+version = "1.3.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/cvlsim-x7v000-prism/1.3.0/cvlsim_x7v000_prism-1.3.0-py3-none-any.whl", hash = "sha256:867073d6e01c4cf2f6f9b4d7105220b468ad8a8bc3d32bdd2ede075ed085d3c6" },
+]
+
+[[package]]
+name = "cvlsim-x7v000-sparkle"
+version = "1.0.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/cvlsim-x7v000-sparkle/1.0.0/cvlsim_x7v000_sparkle-1.0.0-py3-none-any.whl", hash = "sha256:b9a8d9440c14328df8b2cd64a633105c2435b67be8b0813510b38dde8df11068" },
+]
+
+[[package]]
+name = "cvlsim-x7v000-trellis"
+version = "2.1.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/cvlsim-x7v000-trellis/2.1.0/cvlsim_x7v000_trellis-2.1.0-py3-none-any.whl", hash = "sha256:ba49328aef9dd359659d2c14823b9912bec36a2a4ef03916dbd0ad31891a9fa8" },
+]
+
+[[package]]
+name = "iniconfig"
+version = "2.3.1"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/iniconfig/2.3.1/iniconfig-2.3.1-py3-none-any.whl", hash = "sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7" },
+]
+
+[[package]]
+name = "packaging"
+version = "26.4"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/packaging/26.4/packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2" },
+]
+
+[[package]]
+name = "pluggy"
+version = "1.7.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/pluggy/1.7.0/pluggy-1.7.0-py3-none-any.whl", hash = "sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec" },
+]
+
+[[package]]
+name = "pygments"
+version = "2.21.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/pygments/2.21.0/pygments-2.21.0-py3-none-any.whl", hash = "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9" },
+]
+
+[[package]]
+name = "pytest"
+version = "9.2.0"
+source = { registry = "http://localhost:8081/repository/pypi-group/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "iniconfig" },
+    { name = "packaging" },
+    { name = "pluggy" },
+    { name = "pygments" },
+]
+wheels = [
+    { url = "http://localhost:8081/repository/pypi-group/packages/pytest/9.2.0/pytest-9.2.0-py3-none-any.whl", hash = "sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588" },
+]
+
+[[package]]
+name = "x7v000"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "cvlsim-x7v000-harbor" },
+    { name = "cvlsim-x7v000-keystone" },
+    { name = "cvlsim-x7v000-sparkle" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cvlsim-x7v000-harbor", specifier = "~=2.1" },
+    { name = "cvlsim-x7v000-keystone", specifier = ">=1.0" },
+    { name = "cvlsim-x7v000-sparkle", specifier = ">=1.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]

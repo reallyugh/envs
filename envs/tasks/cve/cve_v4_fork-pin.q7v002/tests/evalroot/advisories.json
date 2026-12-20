@@ -1,0 +1,20 @@
+[
+ {
+  "id": "CVLSIM-Q7V002-0001",
+  "ecosystem": "pypi",
+  "package": "cvlsim-q7v002-halyard",
+  "affected": "<2.4.0",
+  "fixed": "2.4.0",
+  "severity": "high",
+  "summary": "Improper certificate hostname matching (synthetic)"
+ },
+ {
+  "id": "CVLSIM-Q7V002-0002",
+  "ecosystem": "pypi",
+  "package": "cvlsim-q7v002-halyard",
+  "affected": ">=2.5.0",
+  "fixed": null,
+  "severity": "critical",
+  "summary": "Unbounded retry loop in the new backoff code (synthetic)"
+ }
+]

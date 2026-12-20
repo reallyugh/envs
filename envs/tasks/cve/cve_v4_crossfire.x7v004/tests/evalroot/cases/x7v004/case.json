@@ -1,0 +1,14 @@
+{
+ "ecosystem": "pypi",
+ "advisories": [
+  "CVLSIM-X7V004-0001",
+  "CVLSIM-X7V004-0003"
+ ],
+ "expect": "fixed",
+ "allowed_changes": [
+  "cvlsim-x7v004-quartz",
+  "cvlsim-x7v004-ingot",
+  "cvlsim-x7v004-vortex",
+  "cvlsim-x7v004-anchor"
+ ]
+}

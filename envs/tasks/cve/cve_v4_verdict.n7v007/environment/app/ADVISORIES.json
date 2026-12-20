@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-N7V007-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v007-keystone",
+    "affected": "<4.6.0",
+    "fixed": "4.6.0",
+    "severity": "high",
+    "summary": "Cache poisoning through an unkeyed header (synthetic)"
+  },
+  {
+    "id": "CVLSIM-N7V007-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v007-keystone",
+    "affected": ">=4.7.0",
+    "fixed": null,
+    "severity": "medium",
+    "summary": "TLS session resumption bypass in the new transport (synthetic)"
+  }
+]

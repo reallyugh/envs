@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-Q7V007-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-q7v007-quill",
+    "affected": "<1.5.0",
+    "fixed": "1.5.0",
+    "severity": "critical",
+    "summary": "Open redirect through a malformed host (synthetic)"
+  },
+  {
+    "id": "CVLSIM-Q7V007-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-q7v007-quill",
+    "affected": ">=1.6.0",
+    "fixed": null,
+    "severity": "medium",
+    "summary": "Memory disclosure in the new buffer allocator (synthetic)"
+  }
+]

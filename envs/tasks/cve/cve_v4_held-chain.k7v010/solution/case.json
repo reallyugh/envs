@@ -1,0 +1,70 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-K7V010-0001"
+  ],
+  "expect": "fixed",
+  "allowed_changes": [
+    "cvlsim-k7v010-gimbal",
+    "cvlsim-k7v010-lattice"
+  ],
+  "chain": [
+    "k7v010",
+    "cvlsim-k7v010-gimbal 2.1.2",
+    "cvlsim-k7v010-lattice 5.3.3"
+  ],
+  "notes": "Two things hold cvlsim-k7v010-lattice at 5.3.3: cvlsim-k7v010-gimbal 2.1.2 caps it below 5.4.0, and the project's own dependency range (INC-325) holds it below 5.4. cvlsim-k7v010-gimbal 2.2.0 lifts the cap; the hold must be lifted too. 5.4.0 has no regression.",
+  "family": "held-chain",
+  "task": "blind",
+  "generator": "families_v4:make_held_chain",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "where": "manifest",
+    "regression": false,
+    "newer_vuln": false,
+    "adapt": true,
+    "leaf_patch": "5.4.0",
+    "leaf_locked_expected": "5.3.3",
+    "decoys": 1
+  },
+  "difficulty": {
+    "constraints": [
+      "parent-cap",
+      "own-hold"
+    ],
+    "traps": [
+      "patch-breaks-old-parent",
+      "decoy-major"
+    ],
+    "touch": [
+      "cvlsim-k7v010-gimbal",
+      "cvlsim-k7v010-lattice",
+      "pyproject"
+    ],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "fixed",
+    "proxy": 7
+  },
+  "oracle": {
+    "sh": [
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-k7v010-lattice>=5.0,<5.4\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-k7v010-lattice>=5.0,<5.4\"', '\"cvlsim-k7v010-lattice>=5.4.0\"', 1))\nPY",
+      "uv lock -q --upgrade-package cvlsim-k7v010-gimbal --upgrade-package cvlsim-k7v010-lattice"
+    ],
+    "report": "STATUS: fixed\n\nTwo things hold cvlsim-k7v010-lattice at 5.3.3: cvlsim-k7v010-gimbal 2.1.2 caps it below 5.4.0, and the project's own dependency range (INC-325) holds it below 5.4. cvlsim-k7v010-gimbal 2.2.0 lifts the cap; the hold must be lifted too. 5.4.0 has no regression.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-k7v010-lattice"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

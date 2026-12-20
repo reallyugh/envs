@@ -1,0 +1,22 @@
+[project]
+name = "y7v013"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cvlsim-y7v013-halyard>=3.0",
+    "cvlsim-y7v013-ascii>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "cvlsim-y7v013-umbra==1.0.0"]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "lab"
+url = "http://localhost:8081/repository/pypi-group/simple"
+default = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
