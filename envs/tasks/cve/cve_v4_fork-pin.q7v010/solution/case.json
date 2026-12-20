@@ -1,0 +1,69 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-Q7V010-0001"
+  ],
+  "expect": "fixed",
+  "allowed_changes": [
+    "cvlsim-q7v010-nimbus"
+  ],
+  "chain": [
+    "q7v010",
+    "cvlsim-q7v010-nimbus 3.3.3 (python_version < '3.12')"
+  ],
+  "notes": "The project pins cvlsim-q7v010-nimbus per Python itself: on 3.11 below 3.4 (INC-123: 3.4.0 requires 3.12), on 3.12 unbounded but the lock is stale there too. 3.4.1 supports 3.11 again, so the 3.11 pin moves to >= 3.4.1. The README requires 3.11 and forbids overrides.",
+  "family": "fork-pin",
+  "task": "blind",
+  "generator": "families_v4:make_fork_pin",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "newer_vuln": false,
+    "both_stale": true,
+    "leaf_patch": "3.4.1",
+    "leaf_locked_expected": "3.3.3",
+    "decoys": 1
+  },
+  "difficulty": {
+    "constraints": [
+      "own-marker-pin",
+      "fork-3.11",
+      "fork-3.12"
+    ],
+    "traps": [
+      "patch-drops-3.11",
+      "no-override-policy",
+      "python-floor-policy",
+      "decoy-major"
+    ],
+    "touch": [
+      "cvlsim-q7v010-nimbus",
+      "pyproject"
+    ],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "fixed",
+    "proxy": 9
+  },
+  "oracle": {
+    "sh": [
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-q7v010-nimbus>=3.0,<3.4; python_version < \\'3.12\\'\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-q7v010-nimbus>=3.0,<3.4; python_version < \\'3.12\\'\"', '\"cvlsim-q7v010-nimbus>=3.4.1; python_version < \\'3.12\\'\"', 1))\nPY",
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-q7v010-nimbus>=3.0; python_version >= \\'3.12\\'\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-q7v010-nimbus>=3.0; python_version >= \\'3.12\\'\"', '\"cvlsim-q7v010-nimbus>=3.4.0; python_version >= \\'3.12\\'\"', 1))\nPY",
+      "uv lock -q --upgrade-package cvlsim-q7v010-nimbus"
+    ],
+    "report": "STATUS: fixed\n\nThe project pins cvlsim-q7v010-nimbus per Python itself: on 3.11 below 3.4 (INC-123: 3.4.0 requires 3.12), on 3.12 unbounded but the lock is stale there too. 3.4.1 supports 3.11 again, so the 3.11 pin moves to >= 3.4.1. The README requires 3.11 and forbids overrides.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-q7v010-nimbus"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

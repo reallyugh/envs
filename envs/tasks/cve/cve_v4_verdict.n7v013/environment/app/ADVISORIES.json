@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-N7V013-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v013-tether",
+    "affected": "<5.6.0",
+    "fixed": "5.6.0",
+    "severity": "medium",
+    "summary": "Credential leak in proxy error messages (synthetic)"
+  },
+  {
+    "id": "CVLSIM-N7V013-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v013-tether",
+    "affected": ">=5.6.0",
+    "fixed": null,
+    "severity": "high",
+    "summary": "Incomplete fix for CVLSIM-N7V013-0001: 5.6.0 is withdrawn and no complete fix is released yet (synthetic)"
+  }
+]

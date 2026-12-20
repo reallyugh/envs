@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-N7V009-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v009-sextant",
+    "affected": "<5.5.0",
+    "fixed": "5.5.0",
+    "severity": "critical",
+    "summary": "Cache poisoning through an unkeyed header (synthetic)"
+  },
+  {
+    "id": "CVLSIM-N7V009-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v009-sextant",
+    "affected": ">=5.5.0",
+    "fixed": null,
+    "severity": "critical",
+    "summary": "Incomplete fix for CVLSIM-N7V009-0001: 5.5.0 is withdrawn and no complete fix is released yet (synthetic)"
+  }
+]

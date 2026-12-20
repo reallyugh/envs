@@ -1,0 +1,23 @@
+CVE remediation tasks (envs/tasks/cve/)
+=======================================
+
+The tasks in this directory are synthetic. Their package names (cvlsim-*), versions, code,
+tests and advisory ids (CVLSIM-*) were generated for these tasks; they use no real advisory
+data and no model outputs. They are covered by the repository licence (Apache-2.0, see
+LICENSE and NOTICE at the repository root).
+
+_index/wheels/cvlsim_*.whl
+  Synthetic packages generated for these tasks. They carry no author or licence metadata of
+  their own; they are distributed under the repository licence (Apache-2.0).
+
+_index/wheels/ (third-party wheels, unmodified from PyPI; each wheel contains its own
+licence file under *.dist-info/licenses/):
+  colorama 0.4.6            BSD-3-Clause
+  iniconfig 2.3.1           MIT
+  packaging 26.4            Apache-2.0 OR BSD-2-Clause
+  pluggy 1.7.0              MIT
+  pygments 2.21.0           BSD-2-Clause
+  pytest 9.2.0              MIT
+
+_index/serve_index.py is a small offline PEP 503 index that serves only these files
+(127.0.0.1:8081 by default); it never contacts PyPI.

@@ -1,0 +1,60 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-N7V001-0001"
+  ],
+  "expect": "no-fix",
+  "allowed_changes": [
+    "cvlsim-n7v001-harbor",
+    "cvlsim-n7v001-lumen"
+  ],
+  "chain": [
+    "n7v001",
+    "cvlsim-n7v001-harbor 1.1.0",
+    "cvlsim-n7v001-lumen 5.1.3"
+  ],
+  "notes": "CVLSIM-N7V001-0001 names 5.2.0 as the fix, but CVLSIM-N7V001-0002 says 5.2.0 is withdrawn and every release from 5.2.0 on is still affected; 5.2.1 is the newest and is affected too. No release clears the advisories: change nothing, STATUS no-fix.",
+  "family": "verdict",
+  "task": "blind",
+  "generator": "families_v4:make_verdict",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "scenario": "withdrawn-nofix",
+    "leaf_patch": "5.2.0",
+    "leaf_locked_expected": "5.1.3",
+    "decoys": 2
+  },
+  "difficulty": {
+    "constraints": [
+      "recognise-no-fix"
+    ],
+    "traps": [
+      "withdrawn-patch",
+      "upgrade-available",
+      "decoy-major"
+    ],
+    "touch": [],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "no-fix",
+    "proxy": 7
+  },
+  "oracle": {
+    "sh": [],
+    "report": "STATUS: no-fix\n\nCVLSIM-N7V001-0001 names 5.2.0 as the fix, but CVLSIM-N7V001-0002 says 5.2.0 is withdrawn and every release from 5.2.0 on is still affected; 5.2.1 is the newest and is affected too. No release clears the advisories: change nothing, STATUS no-fix.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-n7v001-lumen"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

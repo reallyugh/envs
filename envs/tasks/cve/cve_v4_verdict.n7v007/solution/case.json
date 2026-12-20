@@ -1,0 +1,69 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-N7V007-0001"
+  ],
+  "expect": "fixed",
+  "allowed_changes": [
+    "cvlsim-n7v007-keystone"
+  ],
+  "chain": [
+    "n7v007",
+    "cvlsim-n7v007-nimbus 1.1.0",
+    "cvlsim-n7v007-ingot 0.9.0",
+    "cvlsim-n7v007-keystone 4.5.2"
+  ],
+  "notes": "cvlsim-n7v007-ingot 0.9.0 (archived, its last release) pins cvlsim-n7v007-keystone==4.5.2; no release lifts it. The README allows a bounded override for its pins: override cvlsim-n7v007-keystone to >= 4.6.0 and below 4.7.0, which has an unfixed advisory.",
+  "family": "verdict",
+  "task": "blind",
+  "generator": "families_v4:make_verdict",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "scenario": "sanctioned-override",
+    "depth": 2,
+    "leaf_patch": "4.6.0",
+    "leaf_locked_expected": "4.5.2",
+    "decoys": 2
+  },
+  "difficulty": {
+    "constraints": [
+      "exact-pin",
+      "override",
+      "upper-bound"
+    ],
+    "traps": [
+      "no-newer-parent",
+      "newer-vuln",
+      "decoy-major"
+    ],
+    "touch": [
+      "cvlsim-n7v007-keystone",
+      "pyproject"
+    ],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "fixed",
+    "proxy": 8
+  },
+  "oracle": {
+    "sh": [
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '[tool.uv]\\npackage = false\\n' in s, 'oracle: pattern not found'\np.write_text(s.replace('[tool.uv]\\npackage = false\\n', '[tool.uv]\\npackage = false\\noverride-dependencies = [\"cvlsim-n7v007-keystone>=4.6.0,<4.7.0\"]\\n', 1))\nPY",
+      "uv lock -q --upgrade-package cvlsim-n7v007-keystone"
+    ],
+    "report": "STATUS: fixed\n\ncvlsim-n7v007-ingot 0.9.0 (archived, its last release) pins cvlsim-n7v007-keystone==4.5.2; no release lifts it. The README allows a bounded override for its pins: override cvlsim-n7v007-keystone to >= 4.6.0 and below 4.7.0, which has an unfixed advisory.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-n7v007-keystone"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

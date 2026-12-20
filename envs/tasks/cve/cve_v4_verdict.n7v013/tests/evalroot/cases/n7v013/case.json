@@ -1,0 +1,11 @@
+{
+ "ecosystem": "pypi",
+ "advisories": [
+  "CVLSIM-N7V013-0001"
+ ],
+ "expect": "no-fix",
+ "allowed_changes": [
+  "cvlsim-n7v013-vector",
+  "cvlsim-n7v013-tether"
+ ]
+}

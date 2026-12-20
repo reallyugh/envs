@@ -1,0 +1,23 @@
+[project]
+name = "x7v004"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cvlsim-x7v004-quartz>=1.0",
+    "cvlsim-x7v004-vortex~=2.1",
+    "cvlsim-x7v004-ribbon>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "lab"
+url = "http://localhost:8081/repository/pypi-group/simple"
+default = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

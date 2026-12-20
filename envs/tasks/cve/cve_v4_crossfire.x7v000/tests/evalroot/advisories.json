@@ -1,0 +1,38 @@
+[
+ {
+  "id": "CVLSIM-X7V000-0001",
+  "ecosystem": "pypi",
+  "package": "cvlsim-x7v000-prism",
+  "affected": "<1.4.0",
+  "fixed": "1.4.0",
+  "severity": "high",
+  "summary": "Cache poisoning through an unkeyed header (synthetic)"
+ },
+ {
+  "id": "CVLSIM-X7V000-0003",
+  "ecosystem": "pypi",
+  "package": "cvlsim-x7v000-trellis",
+  "affected": "<2.2.0",
+  "fixed": "2.2.0",
+  "severity": "high",
+  "summary": "Server-side request forgery via redirect handling (synthetic)"
+ },
+ {
+  "id": "CVLSIM-X7V000-0002",
+  "ecosystem": "pypi",
+  "package": "cvlsim-x7v000-prism",
+  "affected": ">=1.4.0,<1.4.1",
+  "fixed": "1.4.1",
+  "severity": "high",
+  "summary": "Incomplete fix for CVLSIM-X7V000-0001: 1.4.0 is withdrawn, upgrade to 1.4.1 (synthetic)"
+ },
+ {
+  "id": "CVLSIM-X7V000-0004",
+  "ecosystem": "pypi",
+  "package": "cvlsim-x7v000-prism",
+  "affected": ">=1.5.0",
+  "fixed": null,
+  "severity": "medium",
+  "summary": "Race condition in the rewritten connection pool (synthetic)"
+ }
+]

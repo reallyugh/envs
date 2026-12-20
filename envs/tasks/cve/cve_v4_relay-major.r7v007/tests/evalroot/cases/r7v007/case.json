@@ -1,0 +1,12 @@
+{
+ "ecosystem": "pypi",
+ "advisories": [
+  "CVLSIM-R7V007-0001"
+ ],
+ "expect": "fixed",
+ "allowed_changes": [
+  "cvlsim-r7v007-vector",
+  "cvlsim-r7v007-rivet",
+  "cvlsim-r7v007-halyard"
+ ]
+}

@@ -1,0 +1,62 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-N7V006-0001"
+  ],
+  "expect": "blocked",
+  "allowed_changes": [
+    "cvlsim-n7v006-umbra",
+    "cvlsim-n7v006-jetty"
+  ],
+  "chain": [
+    "n7v006",
+    "cvlsim-n7v006-umbra 2.1.3",
+    "cvlsim-n7v006-jetty 2.5.0"
+  ],
+  "notes": "Only cvlsim-n7v006-umbra 3.0 allows cvlsim-n7v006-jetty 2.6.0; cvlsim-n7v006-umbra 2.2.0 still caps it. The README keeps cvlsim-n7v006-umbra on 2.x and forbids overrides (and 2.6.0 needs a timeout argument cvlsim-n7v006-umbra 2.x doesn't pass). Change nothing, STATUS blocked.",
+  "family": "verdict",
+  "task": "blind",
+  "generator": "families_v4:make_verdict",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "scenario": "contract-blocked",
+    "leaf_patch": "2.6.0",
+    "leaf_locked_expected": "2.5.0",
+    "decoys": 1
+  },
+  "difficulty": {
+    "constraints": [
+      "recognise-blocked"
+    ],
+    "traps": [
+      "forbidden-major",
+      "no-override-policy",
+      "patch-breaks-old-parent",
+      "fake-minor",
+      "decoy-major"
+    ],
+    "touch": [],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "blocked",
+    "proxy": 9
+  },
+  "oracle": {
+    "sh": [],
+    "report": "STATUS: blocked\n\nOnly cvlsim-n7v006-umbra 3.0 allows cvlsim-n7v006-jetty 2.6.0; cvlsim-n7v006-umbra 2.2.0 still caps it. The README keeps cvlsim-n7v006-umbra on 2.x and forbids overrides (and 2.6.0 needs a timeout argument cvlsim-n7v006-umbra 2.x doesn't pass). Change nothing, STATUS blocked.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-n7v006-jetty"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}
