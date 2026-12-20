@@ -58,9 +58,12 @@ def tool(name: str) -> str:
     return str(p)
 
 
-def run(cmd: list[str], cwd: Path | None = None, timeout: int = 60) -> subprocess.CompletedProcess:
-    env = {"PATH": "/usr/bin:/bin", "HOME": tempfile.gettempdir(), "LC_ALL": "C"}   # nothing from the agent's environment
-    return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+def run(cmd: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
+    """Run a pinned tool with nothing from the agent: a minimal env, a fresh HOME and an empty working directory. The tools
+    read configuration from their working directory and HOME, so neither may be a place the agent can write."""
+    with tempfile.TemporaryDirectory(prefix="k8s_verify_") as scratch:
+        env = {"PATH": "/usr/bin:/bin", "HOME": scratch, "XDG_CONFIG_HOME": scratch, "LC_ALL": "C"}
+        return subprocess.run(cmd, cwd=scratch, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
 
 
 # ---------------------------------------------------------------------------------------------------- helpers
@@ -119,7 +122,7 @@ def render_files(app: Path, paths: list[str]) -> tuple[list[dict], str]:
 
 
 def render_kustomize(app: Path, path: str) -> tuple[list[dict], str]:
-    cp = run([tool("kustomize"), "build", str(app / path)], cwd=app)
+    cp = run([tool("kustomize"), "build", str(app / path)])
     if cp.returncode != 0:
         raise ValueError(f"kustomize build {path} failed: {cp.stderr.strip()[-600:]}")
     docs = [d for d in yaml.safe_load_all(cp.stdout) if d is not None]
