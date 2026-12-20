@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Repair ConfigMap and Secret volume mounts"
+difficulty = "medium"
+backend = "kubeconfig"
+images = ["busybox:1.36"]
+expected_signals = ["FailedMount"]
+tags = ["volumes", "configmaps", "secrets"]
+max_steps = 30
+verify_timeout_sec = 180

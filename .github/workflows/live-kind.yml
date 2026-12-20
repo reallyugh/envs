@@ -50,8 +50,12 @@ jobs:
         run: |
           python3 -m envs.runner list --family k8s > tasks.txt
           cat tasks.txt
-          test "$(grep -c '^k8s/' tasks.txt)" -ge 6
-          python3 -m envs.runner validate --family k8s --backend kind --kind-name tb
+          test "$(grep -c '^k8s/' tasks.txt)" -ge 9
+          for task in config-secret-mounts network-policy rbac-permissions; do
+            grep -q "^k8s/$task " tasks.txt
+            test -s "envs/tasks/k8s/$task/wrong.sh"
+          done
+          awk '/^k8s\// {print $1}' tasks.txt | sort -r | xargs -n 1 -P 3 python3 -m envs.runner validate --backend kind --kind-name tb --task
       - name: Diagnose cluster failures
         if: failure()
         run: |

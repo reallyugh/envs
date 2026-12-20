@@ -1,0 +1,137 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backend
+  labels:
+    app: backend
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: http
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+      command:
+        - sh
+        - -ec
+        - |
+          mkdir -p /www
+          printf 'backend ok\n' > /www/index.html
+          exec httpd -f -p 8080 -h /www
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8080
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: connectivity-control
+  labels:
+    app: connectivity-control
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: http
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+      command:
+        - sh
+        - -ec
+        - |
+          mkdir -p /www
+          printf 'control ok\n' > /www/index.html
+          httpd -f -p 8080 -h /www &
+          exec httpd -f -p 8081 -h /www
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8081
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: trusted-client
+  labels:
+    app: trusted-client
+    access: trusted
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: client
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "86400"]
+      readinessProbe:
+        exec:
+          command: ["wget", "-q", "-O", "/dev/null", "-T", "3", "http://backend:8080/"]
+        timeoutSeconds: 4
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: untrusted-client
+  labels:
+    app: untrusted-client
+    access: untrusted
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: client
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "86400"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: backend
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              access: approved
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: connectivity-control
+spec:
+  podSelector:
+    matchLabels:
+      app: connectivity-control
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - podSelector:
+            matchLabels:
+              access: trusted
+      ports:
+        - protocol: TCP
+          port: 8081

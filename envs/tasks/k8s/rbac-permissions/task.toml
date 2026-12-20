@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Repair ConfigMap read access for a ServiceAccount"
+difficulty = "medium"
+backend = "kubeconfig"
+images = []
+expected_signals = ["ConfigMapReadForbidden"]
+tags = ["rbac", "serviceaccounts", "least-privilege"]
+max_steps = 25
+verify_timeout_sec = 120
