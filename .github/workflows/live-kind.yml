@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Test verifier controls
+        run: python3 -m unittest envs.test_validation
       - name: Create disposable cluster and build task toolbox
         run: |
           kind version
