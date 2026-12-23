@@ -1,0 +1,17 @@
+envs
+Copyright 2026 Morgan
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material
+====================
+
+Files listed here are distributed under their own licences, reproduced or
+referenced next to the files.
+
+envs/tasks/k8s_offline/_toolchain/schemas/v1.34.0-standalone-strict/
+  Kubernetes JSON schemas, copied unmodified from
+  https://github.com/yannh/kubernetes-json-schema
+  Copyright (C) 2017 Gareth Rushgrove, Copyright (C) 2017 Yanh Hamon.
+  Generated from the Kubernetes OpenAPI specification, Copyright The Kubernetes Authors.
+  Licensed under the Apache License, Version 2.0.
