@@ -260,7 +260,7 @@ def test_verifier_without_tools_is_an_infra_fault_not_a_zero(tmp_path):
     shutil.copytree(task / "environment" / "app", app)
     env = {**os.environ, "APP_DIR": str(app), "TESTS_DIR": str(task / "tests"), "VERIFIER_LOG_DIR": str(logs), "K8S_TOOLS_DIR": str(tmp_path / "nope")}
     r = subprocess.run(["bash", str(task / "tests" / "test.sh")], env=env, capture_output=True, text=True)
-    assert r.returncode == 0 and "INFRA" in r.stdout + r.stderr
+    assert r.returncode == 3 and "INFRA" in r.stdout + r.stderr   # 3 = the runner records an infra error
     assert not (logs / "reward.txt").exists()   # the harness excludes the rollout instead of scoring 0
 
 
