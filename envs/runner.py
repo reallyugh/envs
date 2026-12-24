@@ -16,6 +16,7 @@ import json
 import subprocess
 import sys
 import time
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,7 +63,10 @@ def verify(task: Task, sb: Sandbox) -> Verdict:
         return Verdict(reward >= 1.0, reward, r.output[-8000:], time.monotonic() - t0, err)
     r = sb.run_script(task.path / "verify.sh", timeout=task.verify_timeout_s)
     ok = r.exit_code == 0
-    return Verdict(ok, 1.0 if ok else 0.0, r.output[-8000:], time.monotonic() - t0, "verifier timed out" if r.timed_out else None)
+    error = "verifier timed out" if r.timed_out else None
+    if task.family == "k8s" and not error and r.exit_code not in (0, 1):
+        error = f"verifier error (rc={r.exit_code}): {r.output[-500:]}"
+    return Verdict(ok, float(ok), r.output[-8000:], time.monotonic() - t0, error)
 
 
 def apply_oracle(task: Task, sb: Sandbox) -> None:
@@ -72,16 +76,45 @@ def apply_oracle(task: Task, sb: Sandbox) -> None:
         raise RuntimeError(f"oracle failed for {task.id}: {r.output[-2000:]}")
 
 
+@contextmanager
+def _validation_sandbox(task, backend, **kw):
+    with open_sandbox(task, backend, **kw) as sb:
+        try:
+            yield sb
+        except Exception:
+            if task.family == "k8s":
+                # Namespace deletion starts on sandbox close. Keep diagnostics best effort.
+                with suppress(Exception):
+                    status = sb.exec('kubectl -n "$NS" get pods,svc,deploy --request-timeout=6s', timeout=10)
+                    print(task.id, status.output[-1500:], file=sys.stderr)
+            raise
+
+
 def validate(task: Task, backend: str | None = None, **kw) -> dict:
     out = {"task": task.id, "noop_fails": None, "oracle_passes": None, "error": None}
     try:
-        with open_sandbox(task, backend, **kw) as sb:
+        with _validation_sandbox(task, backend, **kw) as sb:
             prepare(task, sb)
             baseline = verify(task, sb)
             if baseline.error:
                 raise RuntimeError(f"no-op verifier: {baseline.error}")
             out["noop_fails"] = not baseline.passed
-        with open_sandbox(task, backend, **kw) as sb:
+            if baseline.passed:
+                raise RuntimeError("verifier accepted the broken fixture")
+        wrong = task.path / "wrong.sh"
+        if task.family == "k8s" and wrong.is_file():
+            with _validation_sandbox(task, backend, **kw) as sb:
+                prepare(task, sb)
+                repair = sb.run_script(wrong, timeout=120)
+                if repair.timed_out or repair.exit_code != 0:
+                    raise RuntimeError(f"wrong.sh did not apply: {repair.output[-500:]}")
+                negative = verify(task, sb)
+                if negative.error:
+                    raise RuntimeError(f"wrong repair verifier: {negative.error}")
+                out["wrong_fails"] = not negative.passed
+                if negative.passed:
+                    raise RuntimeError("verifier accepted the known wrong repair")
+        with _validation_sandbox(task, backend, **kw) as sb:
             prepare(task, sb)
             apply_oracle(task, sb)
             v = verify(task, sb)
@@ -89,10 +122,10 @@ def validate(task: Task, backend: str | None = None, **kw) -> dict:
                 raise RuntimeError(f"reference verifier: {v.error}")
             out["oracle_passes"] = v.passed
             if not v.passed:
-                out["error"] = v.output[-1500:]
+                raise RuntimeError(f"reference repair rejected: {v.output[-1500:]}")
     except Exception as e:  # noqa: BLE001 - report, keep going
         out["error"] = f"{type(e).__name__}: {e}"[-2000:]
-    out["ok"] = bool(out["noop_fails"] and out["oracle_passes"])
+    out["ok"] = bool(not out["error"] and out["noop_fails"] and out["oracle_passes"])
     return out
 
 
@@ -153,7 +186,8 @@ def main(argv: list[str] | None = None) -> int:
         r = validate(t, a.backend, **kube_kwargs(a))
         results.append(r)
         mark = "ok  " if r["ok"] else "FAIL"
-        print(f"{mark} {t.id:45s} noop_fails={r['noop_fails']} oracle_passes={r['oracle_passes']}", flush=True)
+        extra = f" wrong_fails={r['wrong_fails']}" if "wrong_fails" in r else ""
+        print(f"{mark} {t.id:45s} noop_fails={r['noop_fails']} oracle_passes={r['oracle_passes']}{extra}", flush=True)
         if r["error"]:
             print("     " + r["error"].replace("\n", "\n     ")[:1500], flush=True)
     print(json.dumps({"ok": sum(r["ok"] for r in results), "total": len(results)}))
