@@ -1,0 +1,74 @@
+{
+ "shape": "policy-hardening",
+ "k8s_version": "1.34.0",
+ "render": {
+  "mode": "files",
+  "paths": [
+   "manifests"
+  ]
+ },
+ "policies": [
+  "common",
+  "pod_security"
+ ],
+ "protected": {
+  "policy/common.rego": "57bc8653b1e54ec63ee1782a2259cf8fb441deba2be4f502ed4351a3923de6f7",
+  "policy/pod_security.rego": "96422749697102aaa541a2f5bdf955a59dc7948a5d8452c42e0d6de950563d2c"
+ },
+ "inventory": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "worker",
+   "namespace": "jobs"
+  },
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "scheduler",
+   "namespace": "jobs"
+  },
+  {
+   "apiVersion": "batch/v1",
+   "kind": "CronJob",
+   "name": "cleanup",
+   "namespace": "jobs"
+  }
+ ],
+ "inventory_extra_kinds": [],
+ "asserts": [
+  {
+   "kind": "Deployment",
+   "name": "worker",
+   "path": "spec.template.spec.containers[0].image",
+   "equals": "ghcr.io/example/worker:1.9.1"
+  },
+  {
+   "kind": "Deployment",
+   "name": "scheduler",
+   "path": "spec.template.spec.containers[0].image",
+   "equals": "ghcr.io/example/scheduler:2.3.0"
+  },
+  {
+   "kind": "CronJob",
+   "name": "cleanup",
+   "path": "spec.jobTemplate.spec.template.spec.containers[0].command",
+   "equals": [
+    "/bin/cleanup",
+    "--older-than=7d"
+   ]
+  },
+  {
+   "kind": "CronJob",
+   "name": "cleanup",
+   "path": "spec.schedule",
+   "equals": "*/30 * * * *"
+  },
+  {
+   "kind": "Deployment",
+   "name": "worker",
+   "path": "spec.replicas",
+   "equals": 2
+  }
+ ]
+}

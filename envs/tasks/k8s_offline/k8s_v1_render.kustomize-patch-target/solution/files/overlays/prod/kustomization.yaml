@@ -1,0 +1,14 @@
+resources:
+- ../../base
+namespace: shop
+replicas:
+- name: web
+  count: 3
+images:
+- name: registry.example.com/shop/web
+  newTag: 1.4.2
+patches:
+- path: hardening-patch.yaml
+  target:
+    kind: Deployment
+    name: web
