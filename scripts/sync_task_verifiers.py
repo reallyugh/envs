@@ -11,7 +11,7 @@ they would only mislead).
   python scripts/sync_task_verifiers.py --check    # CI: exit 1 and list what is out of date
   python scripts/sync_task_verifiers.py --count-missing   # first migration of a task: count the tests its oracle passes
 
-Task roots: envs/tasks/{swe,devsecops,kubernetes,ops}. A task is pytest-graded when tests/test_outputs.py exists and
+Task roots: envs/tasks/{swe,devsecops,kubernetes,ops} and the repo-root tasks/. A task is pytest-graded when tests/test_outputs.py exists and
 Node.js-graded when tests/run_tests.js exists.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 TASKS = REPO / "envs" / "tasks"
 SHARED = TASKS / "_shared"
-ROOTS = ("swe", "devsecops", "kubernetes", "ops")
+ROOTS = (TASKS / "swe", TASKS / "devsecops", TASKS / "kubernetes", TASKS / "ops", REPO / "tasks")
 
 WRAPPER = """#!/usr/bin/env bash
 # Hidden verifier: the shared isolated grader in {helper} (a copy of envs/tasks/_shared/{helper}; edit that file and
@@ -42,7 +42,7 @@ _N = re.compile(r"^EXPECTED_TESTS=(\d+)\b", re.M)
 def task_dirs() -> list[Path]:
     out = []
     for root in ROOTS:
-        for t in sorted((TASKS / root).glob("*/")):
+        for t in sorted(root.glob("*/")):
             if (t / "task.toml").is_file() and (t / "tests").is_dir():
                 out.append(t)
     return out
@@ -88,7 +88,7 @@ def plan(task: Path, count_missing: bool) -> tuple[dict[Path, str], list[Path], 
     if n is None and count_missing and helper == "verify_pytest.sh":
         n = count_oracle_tests(task)
     if n is None:
-        return {}, [], [f"{task.relative_to(TASKS)}: tests/test.sh has no EXPECTED_TESTS (run with --count-missing)"]
+        return {}, [], [f"{task.relative_to(REPO)}: tests/test.sh has no EXPECTED_TESTS (run with --count-missing)"]
     want = {task / "tests" / helper: (SHARED / helper).read_text(),
             task / "tests" / "test.sh": WRAPPER.format(helper=helper, n=n)}
     stray = [task / "tests" / f for f in ("pytest.ini", "conftest.py") if (task / "tests" / f).exists()]
