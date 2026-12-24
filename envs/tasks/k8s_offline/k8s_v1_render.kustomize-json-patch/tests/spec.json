@@ -1,0 +1,54 @@
+{
+ "shape": "render",
+ "k8s_version": "1.34.0",
+ "render": {
+  "mode": "kustomize",
+  "path": "overlays/prod"
+ },
+ "policies": [
+  "common",
+  "pod_security"
+ ],
+ "protected": {
+  "base/deployment.yaml": "37a3862241d10b2c9acda1aaaa70ba9b85730136bb100a291781280dcff9adaa",
+  "base/kustomization.yaml": "17a6bcf23161dfd81192fc973fe9a6c25a3b2a775ca06e597f06108954ea431b",
+  "overlays/prod/security-patch.yaml": "a0103982b83941c96d6c785f01121d96531bcbf0339f8efb0dd5694b6ea2067e",
+  "policy/common.rego": "57bc8653b1e54ec63ee1782a2259cf8fb441deba2be4f502ed4351a3923de6f7",
+  "policy/pod_security.rego": "96422749697102aaa541a2f5bdf955a59dc7948a5d8452c42e0d6de950563d2c"
+ },
+ "inventory": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "reports",
+   "namespace": "reports"
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "ConfigMap",
+   "name": "reports-config",
+   "namespace": "reports"
+  }
+ ],
+ "inventory_extra_kinds": [],
+ "asserts": [
+  {
+   "kind": "ConfigMap",
+   "name": "reports-config",
+   "path": "data.LOG_LEVEL",
+   "equals": "info"
+  },
+  {
+   "kind": "ConfigMap",
+   "name": "reports-config",
+   "path": "data.REGION",
+   "equals": "eu-west-1"
+  },
+  {
+   "kind": "Deployment",
+   "name": "reports",
+   "path": "spec.template.spec.containers[0].image",
+   "equals": "registry.example.com/reports/app:6.2.0"
+  }
+ ]
+}

@@ -54,6 +54,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      - name: Install the pinned Kubernetes toolchain (kubeconform, conftest, kustomize; SHA-256 verified)
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          echo "K8S_TOOLS_DIR=$RUNNER_TEMP/k8s-tools" >> "$GITHUB_ENV"
+          echo "K8S_TOOLS_REQUIRED=1" >> "$GITHUB_ENV"   # a missing tool fails the k8s tests instead of skipping them
+          K8S_TOOLS_DIR="$RUNNER_TEMP/k8s-tools" envs/tasks/k8s_offline/_toolchain/install.sh
+
       - name: pytest
         if: steps.scope.outputs.code == 'true'
         run: python -m pytest -q tests/

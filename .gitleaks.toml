@@ -11,3 +11,10 @@ paths = [
   '''^tests/test_traces_pipeline\.py$''',
   '''^viewer/tests/test_tracecap\.py$''',
 ]
+
+[[allowlists]]
+description = "Synthetic AWS-key and private-key fixtures in the hidden tests of the log-redactor and secrets-scanner tasks (the task is to detect or redact them)"
+paths = [
+  '''^envs/tasks/devsecops/repo_sec\.log-redactor/tests/test_outputs\.py$''',
+  '''^envs/tasks/devsecops/repo_sec\.secrets-scanner/tests/test_outputs\.py$''',
+]
