@@ -19,6 +19,10 @@ Scoring rules: `rules_version` refuses arms whose rows were scored under differe
 absent = 1, the legacy rows), and, in this version, where only v1 (wall-clock) exists, any row tagged with another version. Call it
 (or `rows_for_comparison`, which does both) BEFORE `rows_from_dicts`, which keeps no provenance. A later version replaces
 `_row_rules` / `rules_version` with the full v2 handling.
+
+What this does not cover: the interval covers variation across tasks and attempts for ONE trained model. It does not cover
+variation between training runs: the same recipe trained again can score differently, sometimes by more than this interval.
+Before claiming that a training recipe works, train it more than once and compare the runs.
 """
 from __future__ import annotations
 
@@ -302,7 +306,7 @@ def verdict_line(p: Mapping, a: str = "base", b: str = "sft") -> str:
             f"(t 95% [{p['ci95_pp_t'][0]:+.1f}, {p['ci95_pp_t'][1]:+.1f}], bootstrap 95% "
             f"[{p['ci95_pp_bootstrap'][0]:+.1f}, {p['ci95_pp_bootstrap'][1]:+.1f}], t {p['t']}, p {p['p_two_sided']}); "
             f"improved {p['improved_tasks']} / regressed {p['regressed_tasks']} / tied {p['tied_tasks']}; "
-            f"MDE at 80% power {p['mde80_pp']:.1f} pp")
+            f"MDE at 80% power {p['mde80_pp']:.1f} pp; does not cover training-run variation")
 
 
 def family_table(a: Mapping[str, dict], b: Mapping[str, dict], tasks: Sequence[str]) -> dict:

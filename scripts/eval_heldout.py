@@ -29,6 +29,10 @@ carries eval_before/eval_before_source.json and baseline_check.json (source run,
 settings comparison, package versions, warnings) as `eval_before_source` and `baseline_check`.
 
   python scripts/eval_heldout.py --run-dir <run dir> --attempts 8        # writes <run dir>/eval.json
+
+What this does not cover: the interval covers variation across tasks and attempts for ONE trained model. It does not cover
+variation between training runs: the same recipe trained again can score differently, sometimes by more than this interval.
+Before claiming that a training recipe works, train it more than once and compare the runs.
 """
 
 from __future__ import annotations
@@ -280,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     d = report.get("delta")
     print(f"held-out before {report['before'] and report['before']['pass_rate']} "
           f"after {report.get('after') and report['after']['pass_rate']} "
-          f"delta {d and d['pp']} pp CI {d and d['ci95_pp']}: {report['verdict']} -> {out}")
+          f"delta {d and d['pp']} pp CI {d and d['ci95_pp']}: {report['verdict']} (does not cover training-run variation) -> {out}")
     for p in report["problems"]:
         print(f"problem: {p}", file=sys.stderr)
     return 0 if report["verdict"] != "incomplete" else 1
