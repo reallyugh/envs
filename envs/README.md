@@ -5,7 +5,7 @@ Tooling and seed tasks for collecting **SFT teacher traces** from models stronge
 | case | family | tasks | where it runs |
 |---|---|---|---|
 | SWE-harness bug fixes | `swe` | 8 (4 in `tasks/`, 4 in `envs/tasks/swe/`) | Docker, or no Docker at all (`--backend local`, e.g. Colab) |
-| Intro Kubernetes debugging, with the `kmon` monitor | `k8s` | 6 | Colima k3s, kind, k3s, any kubeconfig |
+| Intro Kubernetes debugging, with the `kmon` monitor | `k8s` | 9 | Colima k3s, kind, k3s, any kubeconfig |
 | Linux sysadmin | `sysadmin` | 5 | Docker |
 | Docker / OCI containerization | `docker` | 5 | Docker (each task gets its own docker-in-docker daemon) |
 
@@ -81,6 +81,8 @@ kind create cluster --name tb
 python -m envs.runner validate --family k8s --backend kind --kind-name tb
 ```
 
+The three additional dev tasks exercise live NetworkPolicy enforcement (use a policy-capable cluster), ServiceAccount permissions and mounted ConfigMap/Secret data. Each includes a hidden `wrong.sh` negative control. Validation uses a fresh namespace for each of the no-op, incorrect fix and reference fix. Kubernetes verifiers return 0 for success, 1 for a rejected state and 2 for infrastructure errors. Keep synthetic fixtures separate from private holdouts.
+
 With `--backend kind` the toolbox joins the `kind` Docker network, uses `kind get kubeconfig --internal`, and the runner `kind load`s each task's images, so pods never need registry access.
 
 ### k3s on Linux
@@ -148,7 +150,7 @@ Only passing traces become SFT data, so the cost per kept trace is this figure d
 ## What was and wasn't tested (in the cloud sandbox this was built in)
 
 - **Tested:** all 5 sysadmin and 5 Docker/OCI tasks validate (reference fix passes, no-op fails) in Docker and docker-in-docker. All 8 SWE tasks validate in local mode. kmon, the clients (against a mock OpenAI endpoint, native and text tool protocols), the spend cap, the guard and the filter have offline tests (`pytest tests/test_traces_pipeline.py`). A scripted-oracle end-to-end run of generate → verify → filter passes on sysadmin, SWE and Docker.
-- **Partly tested:** the 6 k8s tasks. The sandbox couldn't run pods (kind, k3s in Docker and k3s on the host all failed with a nested-container runtime error), so setup scripts and reference fixes were applied against a k3s API server and kmon was run against it, but no pod ever started. The first real run on Colima or kind is their first full validation; run `validate --family k8s` before generating.
+- **Partly tested:** the original 6 k8s tasks. The sandbox couldn't run pods (kind, k3s in Docker and k3s on the host all failed with a nested-container runtime error), so setup scripts and reference fixes were applied against a k3s API server and kmon was run against it, but no pod ever started. The first real run on Colima or kind is their first full validation; run `validate --family k8s` before generating.
 - **Not tested:** any call to Tinker or another paid endpoint (no keys were used), the `tinker` SDK client, SWE tasks under Docker (pip couldn't reach PyPI from a Docker build there), the toolbox's host-network mode on Colima, and the `tb-sysadmin` image build (tests used the bare `python:3.12-slim` image, which every sysadmin task's fix and verifier works without).
 
 ## Safety notes
