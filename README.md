@@ -19,6 +19,9 @@ actually did.
 | `safeagents/` | Guard that screens the agent's tool calls (no reading hidden tests, reward files or secrets). |
 | `viewer/` | Step-by-step HTML, images and videos of agent runs. See [viewer/README.md](viewer/README.md). |
 
+**RL recipe:** [docs/RL_RECIPE.md](docs/RL_RECIPE.md) describes SFT followed by GRPO in plain terms, what this repository
+still lacks for it, and why it is still unproven.
+
 ## Status
 
 - **Tasks:** every sysadmin, Docker and coding task validates (the reference fix passes, doing
