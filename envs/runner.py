@@ -77,11 +77,16 @@ def validate(task: Task, backend: str | None = None, **kw) -> dict:
     try:
         with open_sandbox(task, backend, **kw) as sb:
             prepare(task, sb)
-            out["noop_fails"] = not verify(task, sb).passed
+            baseline = verify(task, sb)
+            if baseline.error:
+                raise RuntimeError(f"no-op verifier: {baseline.error}")
+            out["noop_fails"] = not baseline.passed
         with open_sandbox(task, backend, **kw) as sb:
             prepare(task, sb)
             apply_oracle(task, sb)
             v = verify(task, sb)
+            if v.error:
+                raise RuntimeError(f"reference verifier: {v.error}")
             out["oracle_passes"] = v.passed
             if not v.passed:
                 out["error"] = v.output[-1500:]
