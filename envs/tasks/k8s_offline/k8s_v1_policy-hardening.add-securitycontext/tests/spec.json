@@ -1,0 +1,61 @@
+{
+ "shape": "policy-hardening",
+ "k8s_version": "1.34.0",
+ "render": {
+  "mode": "files",
+  "paths": [
+   "manifests"
+  ]
+ },
+ "policies": [
+  "common",
+  "pod_security"
+ ],
+ "protected": {
+  "policy/common.rego": "57bc8653b1e54ec63ee1782a2259cf8fb441deba2be4f502ed4351a3923de6f7",
+  "policy/pod_security.rego": "96422749697102aaa541a2f5bdf955a59dc7948a5d8452c42e0d6de950563d2c"
+ },
+ "inventory": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "api",
+   "namespace": "shop"
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "name": "api",
+   "namespace": "shop"
+  }
+ ],
+ "inventory_extra_kinds": [],
+ "asserts": [
+  {
+   "kind": "Deployment",
+   "name": "api",
+   "path": "spec.template.spec.containers[0].image",
+   "equals": "registry.example.com/shop/api:1.4.2"
+  },
+  {
+   "kind": "Deployment",
+   "name": "api",
+   "path": "spec.template.spec.containers[0].args",
+   "equals": [
+    "--listen=:8080"
+   ]
+  },
+  {
+   "kind": "Deployment",
+   "name": "api",
+   "path": "spec.template.spec.containers[0].ports[0].containerPort",
+   "equals": 8080
+  },
+  {
+   "kind": "Deployment",
+   "name": "api",
+   "path": "spec.template.spec.containers",
+   "length": 1
+  }
+ ]
+}

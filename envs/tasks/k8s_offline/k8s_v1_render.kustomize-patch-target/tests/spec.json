@@ -1,0 +1,55 @@
+{
+ "shape": "render",
+ "k8s_version": "1.34.0",
+ "render": {
+  "mode": "kustomize",
+  "path": "overlays/prod"
+ },
+ "policies": [
+  "common",
+  "pod_security"
+ ],
+ "protected": {
+  "base/deployment.yaml": "2b3a9b5f20e631adef4a4ea4801c6d806aba886576d77620241fe29375f56ad0",
+  "base/kustomization.yaml": "c4acde29ff26e2b2db40920c49246653f636d147efc9c0d46611bb56ae7ed2ed",
+  "base/service.yaml": "702e1b34b54ade1e15b0656cb6c38c367c24bae996b47b5194efde14260405fa",
+  "overlays/prod/hardening-patch.yaml": "f7e0f5b92853c85f3cf26090a85ca7805f48a5d3fbde9ca3ef2903a134874bef",
+  "policy/common.rego": "57bc8653b1e54ec63ee1782a2259cf8fb441deba2be4f502ed4351a3923de6f7",
+  "policy/pod_security.rego": "96422749697102aaa541a2f5bdf955a59dc7948a5d8452c42e0d6de950563d2c"
+ },
+ "inventory": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "web",
+   "namespace": "shop"
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "name": "web",
+   "namespace": "shop"
+  }
+ ],
+ "inventory_extra_kinds": [],
+ "asserts": [
+  {
+   "kind": "Deployment",
+   "name": "web",
+   "path": "spec.replicas",
+   "equals": 3
+  },
+  {
+   "kind": "Deployment",
+   "name": "web",
+   "path": "spec.template.spec.containers[0].image",
+   "equals": "registry.example.com/shop/web:1.4.2"
+  },
+  {
+   "kind": "Service",
+   "name": "web",
+   "path": "spec.ports[0].targetPort",
+   "equals": 8080
+  }
+ ]
+}

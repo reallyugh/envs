@@ -1,0 +1,17 @@
+resources:
+- ../../base
+namespace: reports
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+- name: reports-config
+  behavior: replace
+  literals:
+  - LOG_LEVEL=info
+  - REGION=eu-west-1
+patches:
+- target:
+    kind: Deployment
+    name: reports
+  path: resources-patch.json
+- path: security-patch.yaml

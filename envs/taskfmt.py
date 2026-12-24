@@ -129,6 +129,8 @@ def discover(roots: tuple[Path, ...] | list[Path] = DEFAULT_ROOTS) -> list[Task]
         if not root.exists():
             continue
         for toml in sorted(root.rglob("task.toml")):
+            if _read_toml(toml).get("metadata", {}).get("docker_free_only"):
+                continue  # needs environment/setup.sh on the host (and maybe a host-local service); no Docker backend
             tasks.append(load_task(toml.parent))
     ids = [t.id for t in tasks]
     dupes = {i for i in ids if ids.count(i) > 1}
