@@ -105,6 +105,10 @@ allowed_rules = {
     ("authentication.k8s.io", "selfsubjectreviews", "create"),
     ("authorization.k8s.io", "selfsubjectaccessreviews", "create"),
     ("authorization.k8s.io", "selfsubjectrulesreviews", "create"),
+    # Kubernetes' default system:cluster-trust-bundle-discovery role covers every ServiceAccount.
+    ("certificates.k8s.io", "clustertrustbundles", "get"),
+    ("certificates.k8s.io", "clustertrustbundles", "list"),
+    ("certificates.k8s.io", "clustertrustbundles", "watch"),
 }
 status = review(
     "SelfSubjectRulesReview", {"namespace": namespace},
