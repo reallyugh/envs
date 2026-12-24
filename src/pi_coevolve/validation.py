@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from .task_setup import run_environment_setup
+
 PERMISSIVE_LICENSES = frozenset(
     {
         "apache-2.0",
@@ -148,6 +150,7 @@ def _run_local_trial(task_dir: Path, mode: Literal["noop", "oracle", "canary"]) 
         logs_dir = tmp_path / "logs" / "verifier"
         logs_dir.mkdir(parents=True, exist_ok=True)
         shutil.copytree(app_src, app_dir)
+        run_environment_setup(task_dir, app_dir)  # optional environment/setup.sh
 
         env = {
             **os.environ,

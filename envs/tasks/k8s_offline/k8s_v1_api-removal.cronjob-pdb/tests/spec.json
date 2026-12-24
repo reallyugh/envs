@@ -1,0 +1,78 @@
+{
+ "shape": "api-removal",
+ "k8s_version": "1.34.0",
+ "render": {
+  "mode": "files",
+  "paths": [
+   "manifests"
+  ]
+ },
+ "policies": [
+  "common"
+ ],
+ "protected": {
+  "policy/common.rego": "57bc8653b1e54ec63ee1782a2259cf8fb441deba2be4f502ed4351a3923de6f7"
+ },
+ "inventory": [
+  {
+   "apiVersion": "apps/v1",
+   "kind": "Deployment",
+   "name": "api",
+   "namespace": "billing"
+  },
+  {
+   "apiVersion": "batch/v1",
+   "kind": "CronJob",
+   "name": "nightly-report",
+   "namespace": "billing"
+  },
+  {
+   "apiVersion": "policy/v1",
+   "kind": "PodDisruptionBudget",
+   "name": "api-pdb",
+   "namespace": "billing"
+  }
+ ],
+ "inventory_extra_kinds": [],
+ "asserts": [
+  {
+   "kind": "CronJob",
+   "name": "nightly-report",
+   "path": "spec.schedule",
+   "equals": "0 2 * * *"
+  },
+  {
+   "kind": "CronJob",
+   "name": "nightly-report",
+   "path": "spec.concurrencyPolicy",
+   "equals": "Forbid"
+  },
+  {
+   "kind": "CronJob",
+   "name": "nightly-report",
+   "path": "spec.jobTemplate.spec.template.spec.containers[0].image",
+   "equals": "registry.example.com/billing/report:2.7.0"
+  },
+  {
+   "kind": "CronJob",
+   "name": "nightly-report",
+   "path": "spec.jobTemplate.spec.template.spec.containers[0].command",
+   "equals": [
+    "/bin/report",
+    "--daily"
+   ]
+  },
+  {
+   "kind": "PodDisruptionBudget",
+   "name": "api-pdb",
+   "path": "spec.minAvailable",
+   "equals": 2
+  },
+  {
+   "kind": "PodDisruptionBudget",
+   "name": "api-pdb",
+   "path": "spec.selector.matchLabels.app",
+   "equals": "api"
+  }
+ ]
+}

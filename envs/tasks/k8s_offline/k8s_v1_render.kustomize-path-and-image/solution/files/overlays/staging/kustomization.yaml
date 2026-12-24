@@ -1,0 +1,11 @@
+resources:
+- ../../base
+namespace: data-staging
+replicas:
+- name: ingest
+  count: 2
+images:
+- name: registry.example.com/data/ingest
+  newTag: 3.8.1
+patches:
+- path: hardening-patch.yaml
