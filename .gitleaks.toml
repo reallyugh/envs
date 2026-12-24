@@ -1,0 +1,20 @@
+# Secret-pattern config for CI (see .github/workflows/ci.yml). Extends gitleaks' default rules.
+# Every entry below is a synthetic value the repo deliberately contains; real secrets are never allowlisted.
+title = "envs gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake credentials that tests feed to the trace redactor / tracecap, to check they are scrubbed"
+paths = [
+  '''^tests/test_traces_pipeline\.py$''',
+  '''^viewer/tests/test_tracecap\.py$''',
+]
+
+[[allowlists]]
+description = "Synthetic AWS-key and private-key fixtures in the hidden tests of the log-redactor and secrets-scanner tasks (the task is to detect or redact them)"
+paths = [
+  '''^envs/tasks/devsecops/repo_sec\.log-redactor/tests/test_outputs\.py$''',
+  '''^envs/tasks/devsecops/repo_sec\.secrets-scanner/tests/test_outputs\.py$''',
+]

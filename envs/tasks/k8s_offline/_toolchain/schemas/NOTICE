@@ -1,0 +1,14 @@
+The JSON schema files under v1.34.0-standalone-strict/ are copied unmodified from
+https://github.com/yannh/kubernetes-json-schema (directory v1.34.0-standalone-strict),
+which generates them from the Kubernetes OpenAPI specification.
+
+  Kubernetes JSON Schema
+  Copyright (C) 2017 Gareth Rushgrove
+  Copyright (C) 2017 Yanh Hamon
+  Licensed under the Apache License, Version 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+The Kubernetes OpenAPI specification they are generated from is
+Copyright The Kubernetes Authors, licensed under the Apache License, Version 2.0.
+
+SHA256SUMS records the SHA-256 of each file as vendored.
