@@ -47,9 +47,9 @@ EFFORTS = ("low", "medium", "high")
 class AttemptError(Exception):
     """An attempt with no trustworthy score. ``kind`` names the failure class."""
 
-    def __init__(self, kind: str, msg: str, calls: list | None = None):
+    def __init__(self, kind: str, msg: str, calls: list | None = None, usd: float = 0.0):
         super().__init__(msg)
-        self.kind, self.calls = kind, calls or []
+        self.kind, self.calls, self.usd = kind, calls or [], usd
 
 
 class ConfigMismatch(Exception):
@@ -88,6 +88,15 @@ class ServedModelPin:
                     self.value = served
                 elif served != self.value:
                     raise AttemptError("served_model_mismatch", f"served {served!r}, run is pinned to {self.value!r}", calls)
+
+
+def recorded_spend(out: Path) -> float:
+    """Spend written so far by attempts in ``out`` (rows and errors), in USD."""
+    total = 0.0
+    for name in ("rollouts.jsonl", "errors.jsonl"):
+        for r in read_jsonl(out / name):
+            total += float(r.get("usd") or 0.0)
+    return total
 
 
 def key(task_id: str, rep: int) -> str:
@@ -158,13 +167,13 @@ def real_attempt(task, rep: int, cfg: dict, budget, pin: ServedModelPin, out: Pa
         calls = res.get("calls", [])
         if res["stop_reason"] == "error":
             detail = res["steps"][-1].assistant_text if res["steps"] else ""
-            raise AttemptError("client_error", detail[:500] or "model call failed", calls)
+            raise AttemptError("client_error", detail[:500] or "model call failed", calls, res["usage"]["cost_usd"])
         if res["stop_reason"] == "budget":
-            raise AttemptError("budget", "spend cap reached mid-attempt", calls)
+            raise AttemptError("budget", "spend cap reached mid-attempt", calls, res["usage"]["cost_usd"])
         pin.check(calls)
         v = verify(task, sb)
         if v.error:
-            raise AttemptError("verifier_error", v.error, calls)
+            raise AttemptError("verifier_error", v.error, calls, res["usage"]["cost_usd"])
         traj = Trajectory(
             task=TaskInfo(task.id, task.family, task.title, task.difficulty, str(task.path.relative_to(taskfmt.REPO_ROOT)), instruction),
             model=ModelInfo(client.provider, client.model, getattr(client, "base_url", None), client.temperature, client.max_tokens),
@@ -197,9 +206,12 @@ def run(tasks: list, cfg: dict, out: Path, attempt: Callable | None = None, budg
     done = {key(r["task"], r["rep"]) for r in read_jsonl(rows_path)}
     prev = json.loads((out / "run.json").read_text()) if (out / "run.json").exists() else {}
     check_resume(prev, cfg)
-    if budget is not None and prev.get("estimated_spend_usd"):
+    if budget is not None:
         # --max-usd caps the run as a whole, so a resume starts from what was already spent.
-        budget.spent = float(prev["estimated_spend_usd"])
+        # Every finished or errored attempt records its own spend as it is written, so a run
+        # that was killed before it could update run.json still counts what it spent. Only an
+        # attempt that was in flight at the moment of the kill is lost.
+        budget.spent = max(float(budget.spent), recorded_spend(out), float(prev.get("estimated_spend_usd") or 0.0))
     pin = ServedModelPin(cfg.get("expect_served_model") or prev.get("served_model_pin"))
     lock = threading.Lock()
     stop = threading.Event()
@@ -215,7 +227,8 @@ def run(tasks: list, cfg: dict, out: Path, attempt: Callable | None = None, budg
             row = {**base, **attempt(task, rep, cfg, budget, pin, out)}
             path, kind = rows_path, "row"
         except AttemptError as e:
-            row = {**base, "kind": e.kind, "error": str(e)[:1000], "calls": e.calls, "at": time.time()}
+            row = {**base, "kind": e.kind, "error": str(e)[:1000], "calls": e.calls, "usd": round(e.usd, 5),
+                   "at": time.time()}
             path, kind = err_path, "error"
             if e.kind == "budget":
                 stop.set()

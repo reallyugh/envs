@@ -1,0 +1,89 @@
+# Google Colab single-GPU profile (A100 80GB / H100 80GB) for Qwen/Qwen3.5-9B + Pi.
+#
+# The first GRPO run in this repo: Hugging Face's harness-adapters-at-scale recipe scaled down
+# from Qwen3.8-27B to Qwen3.5-9B. Both models are `model_type: qwen3_5` (dense, hybrid full and
+# linear attention; 64 vs 32 layers), so the vLLM flags below are the Qwen3.8-27B ones
+# (`--mamba-cache-mode align` exists because of the linear-attention layers) and the LoRA
+# settings match the released `harness-hub/Qwen3.8-27B-pi-adapted` adapter (r=32, alpha=64,
+# q/k/v/o/gate/up/down).
+#
+# At 9B the base model fits in BF16, so there is no 4-bit quantization in either phase:
+#   Phase 1 (Rollout): vLLM serves the BF16 base (+ the latest LoRA adapter) behind CaptureProxy
+#   Phase 2 (Train):   vLLM is shut down, then a BF16 LoRA GRPO update on the captured traces
+#   Phase 3 (Persist): the notebook pushes adapters, state and metrics to a private HF repo
+#
+# Tasks: the 8 coding tasks (tasks/ and envs/tasks/swe/), 4 rollouts each per round, 3 rounds.
+# The training step logs which modules LoRA actually attached to (round_*/lora_modules.json):
+# the linear-attention layers may have no q/k/v_proj, in which case only the full-attention
+# layers get attention LoRA while every layer's MLP does.
+#
+# Never run end to end yet. On a 40GB A100, lower max_model_len and max_seq_len first.
+
+model:
+  name: "Qwen/Qwen3.5-9B"
+  dtype: "bfloat16"
+  load_in_4bit: false
+  enable_thinking: false
+  max_model_len: 32768
+  tool_call_parser: "qwen3_xml"
+  reasoning_parser: "qwen3"
+  vllm_quantization: "" # BF16 serving; ~18 GB of weights leaves room for KV cache on 80GB
+  vllm_gpu_memory_utilization: 0.85
+  vllm_extra_args:
+    - "--language-model-only"
+    - "--enable-prefix-caching"
+    - "--mamba-cache-mode"
+    - "align"
+    - "--return-tokens-as-token-ids"
+    - "--logprobs-mode"
+    - "processed_logprobs"
+    - "--enable-lora"
+    - "--max-lora-rank"
+    - "32"
+
+harness:
+  name: "pi"
+  package: "@earendil-works/pi-coding-agent"
+  version: "1.5.2"
+  api_dialect: "openai-completions"
+  sandbox: "colab_local"
+  agent_step_limit: 40
+  agent_timeout_sec: 900.0
+  local_safeagents_plugin: "safeagents/pi_rl_guard.py:checks"
+
+lora:
+  r: 32
+  alpha: 64
+  dropout: 0.0
+  target_modules: "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj"
+
+grpo:
+  num_generations: 4
+  max_concurrent_rollouts: 4
+  learning_rate: 2.0e-5
+  temperature: 0.8
+  top_p: 1.0
+  clip_eps: 0.2
+  kl_beta: 0.0
+  grad_accum_steps: 4
+  max_seq_len: 16384
+  epochs_per_round: 1
+
+reward:
+  w_tool_efficiency: 0.1
+  tool_budget: 30.0
+  min_correctness_for_bonus: 1.0
+
+dataset:
+  local_tasks_dirs: ["tasks", "envs/tasks/swe"]
+  max_tasks_per_repo: 40
+  interleave_by_family: true
+
+coevolution:
+  mode: "colab"
+  rounds: 3
+  qualification_attempts: 4
+  min_solve_rate: 0.01
+  max_solve_rate: 0.99
+  min_frontier_tasks: 2
+  state_file: "runs/colab/coevolution_state.json"

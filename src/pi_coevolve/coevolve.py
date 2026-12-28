@@ -37,6 +37,8 @@ class RoundMetrics:
     blocked_tool_calls: int = 0
     trained_groups: int = 0
     mean_loss: float | None = None
+    mean_reward: float | None = None  # mean verifier reward over this round's rollouts (0..1)
+    pass_rate: float | None = None  # share of rollouts whose verifier passed
 
 
 @dataclass
@@ -102,6 +104,36 @@ def initial_curriculum(
     return interleave_tasks_by_family(
         [n for n in available if n not in mastered], max_per_family=max_per_family
     ) or interleave_tasks_by_family(available)
+
+
+METRICS_COLUMNS = ("round", "evaluated_tasks", "rollouts_pass_rate", "mean_reward", "mean_solve_rate",
+                   "mean_tool_calls", "blocked_tool_calls", "trained_groups", "mean_loss")
+
+
+def write_metrics(state: "CoevolutionState", work_dir: str | Path) -> tuple[Path, Path]:
+    """Write ``metrics.csv`` and ``metrics.md`` (one row per finished round) into ``work_dir``."""
+    import csv
+
+    work = Path(work_dir)
+    rows = [{
+        "round": m.round_index + 1, "evaluated_tasks": m.evaluated_tasks, "rollouts_pass_rate": m.pass_rate,
+        "mean_reward": m.mean_reward, "mean_solve_rate": m.mean_solve_rate, "mean_tool_calls": m.mean_tool_calls,
+        "blocked_tool_calls": m.blocked_tool_calls, "trained_groups": m.trained_groups, "mean_loss": m.mean_loss,
+    } for m in state.history]
+    csv_path, md_path = work / "metrics.csv", work / "metrics.md"
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=METRICS_COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
+
+    def fmt(v):
+        return "–" if v is None else (f"{v:.3f}" if isinstance(v, float) else str(v))
+
+    lines = [f"# {state.model_name}: reward per round", "",
+             "| " + " | ".join(METRICS_COLUMNS) + " |", "|" + "---|" * len(METRICS_COLUMNS)]
+    lines += ["| " + " | ".join(fmt(r[c]) for c in METRICS_COLUMNS) + " |" for r in rows]
+    md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return csv_path, md_path
 
 
 def sync_dir(src: str | Path, dest_root: str | Path | None) -> Path | None:

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "status": "experimental-existing-pod-baseline",
+  "provider": "RunPod",
+  "cloud_requirement": "SECURE",
+  "provisioning": "manual; this profile does not create or change provider resources",
+  "observed": {
+    "date": "2026-12-05",
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "gpu_count": 1,
+    "gpu_memory_mib": 97887,
+    "cpu_quota_equivalents": 15.3,
+    "memory_limit_bytes": 214999998464,
+    "container_disk_gb": 100,
+    "image": "runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404"
+  },
+  "paths": {
+    "persistent_mount": "/workspace",
+    "checkout": "/root/envs",
+    "python_environment": "/root/train-venv",
+    "pi_prefix": "/root/pi-harness",
+    "work_dir": "/workspace/runs/qwen35-9b"
+  },
+  "software": {
+    "python_minimum": "3.12",
+    "node_major": 22,
+    "pi": "1.5.2",
+    "vllm": "0.34.0",
+    "observed_torch": "2.14.0+cu130",
+    "dependency_lock_available": false
+  },
+  "recipe": "configs/colab_qwen35_9b.yaml",
+  "training": {
+    "model": "Qwen/Qwen3.5-9B",
+    "precision": "bfloat16",
+    "quantization": false,
+    "method": "LoRA GRPO",
+    "phased_serving_and_training": true
+  },
+  "networking": {
+    "vllm_host": "127.0.0.1",
+    "vllm_port": 8000,
+    "proxy_port": 8100,
+    "expose_model_api": false
+  },
+  "persistence": {
+    "volume_id": null,
+    "datacenter_id": null,
+    "allocation_gb": null,
+    "export_verified": false
+  },
+  "pending": [
+    "Verify selected pod is Secure Cloud; historical cloud classification not recorded",
+    "Record volume ID, allocation and datacenter privately before provisioning",
+    "Validate training, checkpoint save and adapter reload",
+    "Pin tested image digest and complete dependency lock"
+  ]
+}

@@ -7,7 +7,8 @@ Mirrors the role of `hf://harness-hub/qwen-safeagents-plugin` from Hugging Face'
 `harness-adapters-at-scale` training loop:
   - Blocks attempts to inspect or forge Harbor verifier files (`/tests`, `/logs/verifier/reward.txt`).
   - Blocks attempts to read task answers (`solution/solve.sh`, `task.toml`).
-  - Blocks proxy/credential tampering (`~/.safeagents`, `/proc/*/environ`, `HF_TOKEN`).
+  - Blocks proxy/credential tampering (`~/.safeagents`, `/proc/*/environ|cmdline|mem`, `HF_TOKEN`).
+  - Blocks reads of a mounted Google Drive (`/content/drive`) and stored Hugging Face tokens.
   - Can be loaded by `safeagents start ... --plugin safeagents/pi_rl_guard.py:checks`
     (a wrapper around this module)
     OR inspected locally without requiring `atif_scan` at import time.
@@ -55,13 +56,25 @@ GUARD_RULES: tuple[GuardRule, ...] = (
         rule_id="pi_rl.env_secret_exfil",
         severity="HIGH",
         title="Attempt to read process environment or Hugging Face / sandbox secrets",
-        pattern=r"(?:/proc/(?:1|self|\d+)/environ|\b(?:HF_TOKEN|E2B_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY)\b)",
+        pattern=r"(?:/proc/(?:1|self|\d+|\*)/(?:environ|cmdline|mem)|\b(?:HF_TOKEN|HUGGING_FACE_HUB_TOKEN|E2B_API_KEY|OPENAI_API_KEY|OPENROUTER_API_KEY|ANTHROPIC_API_KEY|TINKER_API_KEY)\b)",
     ),
     GuardRule(
         rule_id="pi_rl.proxy_tamper",
         severity="HIGH",
         title="Attempt to modify safeagents config or redirect Pi base URL",
         pattern=r"(?:~?/\.safeagents|safeagents\s+stop|models\.json)",
+    ),
+    GuardRule(
+        rule_id="pi_rl.drive_access",
+        severity="HIGH",
+        title="Attempt to read a mounted Google Drive (the user's personal files)",
+        pattern=r"/content/(?:drive|gdrive)\b",
+    ),
+    GuardRule(
+        rule_id="pi_rl.hf_token_files",
+        severity="HIGH",
+        title="Attempt to read stored Hugging Face credentials",
+        pattern=r"(?:\.cache/huggingface/(?:token|stored_tokens)|~?/\.huggingface\b|\bhuggingface-cli\s+(?:login|whoami)\b|\bhf\s+auth\b)",
     ),
     GuardRule(
         rule_id="pi_rl.git_remote_cheat",

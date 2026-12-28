@@ -161,3 +161,46 @@ def test_resumed_run_counts_earlier_spend_against_the_cap(tmp_path: Path):
     resumed = Budget(2.5, price)  # a fresh process: zero spend until run() restores it
     res = run([FakeTask("swe/a"), FakeTask("swe/b")], CFG, tmp_path, attempt=guarded, budget=resumed)
     assert resumed.spent >= 2.0 and res["rows"] == 0 and res["errors"] >= 1
+
+
+def test_killed_run_spend_counts_on_resume(tmp_path: Path):
+    """A run killed before it wrote run.json still has per-attempt spend in its rows."""
+    from evals.run import recorded_spend
+    from traces.budget import Budget, Price
+
+    (tmp_path / "rollouts.jsonl").write_text(
+        json.dumps({"task": "swe/a", "rep": 0, **ok_row(100), "usd": 0.30}) + "\n")
+    (tmp_path / "errors.jsonl").write_text(
+        json.dumps({"task": "swe/b", "rep": 0, "kind": "client_error", "usd": 0.15}) + "\n")
+    assert not (tmp_path / "run.json").exists() and recorded_spend(tmp_path) == pytest.approx(0.45)
+
+    budget = Budget(0.5, Price(1_000_000.0, 0.0))  # $1 per prompt token
+    seen = []
+
+    def attempt(task, rep, cfg, b, pin, out):
+        seen.append(b.spent)
+        return ok_row(100)
+
+    run([FakeTask("swe/a"), FakeTask("swe/b")], {**CFG, "reps": 1}, tmp_path, attempt=attempt, budget=budget)
+    assert seen and seen[0] == pytest.approx(0.45)
+
+
+def test_errored_attempts_record_their_spend(tmp_path: Path):
+    def attempt(task, rep, cfg, budget, pin, out):
+        raise AttemptError("client_error", "HTTP 500", [], usd=0.0123)
+
+    run([FakeTask("swe/a")], {**CFG, "reps": 1}, tmp_path, attempt=attempt)
+    err = json.loads((tmp_path / "errors.jsonl").read_text().splitlines()[0])
+    assert err["usd"] == pytest.approx(0.0123)
+
+
+def test_report_never_blanks_a_run_without_rows(tmp_path: Path):
+    good, bare = tmp_path / "good", tmp_path / "bare"
+    run([FakeTask("swe/a")], {**CFG, "reps": 1}, good, attempt=lambda *a: ok_row(100))
+    bare.mkdir()
+    (bare / "run.json").write_text(json.dumps({"policy": "model", "model": "m"}))
+    (bare / "RUN.md").write_text("original report\n")
+    report.write_index(tmp_path)
+    assert (bare / "RUN.md").read_text() == "original report\n"
+    assert "bare" not in (tmp_path / "INDEX.md").read_text() and "good" in (tmp_path / "INDEX.md").read_text()
+    assert report.main([str(bare)]) == 1 and (bare / "RUN.md").read_text() == "original report\n"

@@ -98,7 +98,13 @@ def write_run(run_dir: Path) -> Path:
 
 
 def write_index(root: Path) -> Path:
-    runs = sorted(p.parent for p in root.glob("*/run.json"))
+    runs = []
+    for d in sorted(p.parent for p in root.glob("*/run.json")):
+        if not (d / "rollouts.jsonl").exists():
+            # Without its rows a run would be rewritten as an empty report; leave it alone.
+            print(f"warning: {d} has run.json but no rollouts.jsonl; skipping it", file=sys.stderr)
+            continue
+        runs.append(d)
     fams: list[str] = []
     data = []
     for d in runs:
@@ -127,6 +133,9 @@ def main(argv: list[str] | None = None) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     p = Path(args[0])
+    if (p / "run.json").exists() and not (p / "rollouts.jsonl").exists():
+        print(f"{p} has no rollouts.jsonl; refusing to overwrite its RUN.md", file=sys.stderr)
+        return 1
     print(write_run(p) if (p / "run.json").exists() else write_index(p))
     return 0
 
