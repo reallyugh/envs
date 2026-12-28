@@ -1,0 +1,22 @@
+[project]
+name = "n7v009"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cvlsim-n7v009-trellis>=1.0",
+    "cvlsim-n7v009-marquee>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "lab"
+url = "http://localhost:8081/repository/pypi-group/simple"
+default = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

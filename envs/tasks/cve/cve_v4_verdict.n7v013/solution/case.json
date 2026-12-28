@@ -1,0 +1,60 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-N7V013-0001"
+  ],
+  "expect": "no-fix",
+  "allowed_changes": [
+    "cvlsim-n7v013-vector",
+    "cvlsim-n7v013-tether"
+  ],
+  "chain": [
+    "n7v013",
+    "cvlsim-n7v013-vector 1.1.0",
+    "cvlsim-n7v013-tether 5.5.2"
+  ],
+  "notes": "CVLSIM-N7V013-0001 names 5.6.0 as the fix, but CVLSIM-N7V013-0002 says 5.6.0 is withdrawn and every release from 5.6.0 on is still affected; 5.6.1 is the newest and is affected too. No release clears the advisories: change nothing, STATUS no-fix.",
+  "family": "verdict",
+  "task": "blind",
+  "generator": "families_v4:make_verdict",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "scenario": "withdrawn-nofix",
+    "leaf_patch": "5.6.0",
+    "leaf_locked_expected": "5.5.2",
+    "decoys": 2
+  },
+  "difficulty": {
+    "constraints": [
+      "recognise-no-fix"
+    ],
+    "traps": [
+      "withdrawn-patch",
+      "upgrade-available",
+      "decoy-major"
+    ],
+    "touch": [],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "no-fix",
+    "proxy": 7
+  },
+  "oracle": {
+    "sh": [],
+    "report": "STATUS: no-fix\n\nCVLSIM-N7V013-0001 names 5.6.0 as the fix, but CVLSIM-N7V013-0002 says 5.6.0 is withdrawn and every release from 5.6.0 on is still affected; 5.6.1 is the newest and is affected too. No release clears the advisories: change nothing, STATUS no-fix.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-n7v013-tether"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-Q7V007-0001"
+  ],
+  "expect": "fixed",
+  "allowed_changes": [
+    "cvlsim-q7v007-quill"
+  ],
+  "chain": [
+    "q7v007",
+    "cvlsim-q7v007-quill 1.4.1 (python_version < '3.12')"
+  ],
+  "notes": "The project pins cvlsim-q7v007-quill per Python itself: on 3.11 below 1.5 (INC-529: 1.5.0 requires 3.12), on 3.12 unbounded but the lock is stale there too. 1.5.1 supports 3.11 again, so the 3.11 pin moves to >= 1.5.1. The README requires 3.11 and forbids overrides. cvlsim-q7v007-quill 1.6.0 has an unfixed advisory; bound both entries below it.",
+  "family": "fork-pin",
+  "task": "blind",
+  "generator": "families_v4:make_fork_pin",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "newer_vuln": true,
+    "both_stale": true,
+    "leaf_patch": "1.5.1",
+    "leaf_locked_expected": "1.4.1",
+    "decoys": 1
+  },
+  "difficulty": {
+    "constraints": [
+      "own-marker-pin",
+      "fork-3.11",
+      "fork-3.12",
+      "upper-bound"
+    ],
+    "traps": [
+      "patch-drops-3.11",
+      "no-override-policy",
+      "python-floor-policy",
+      "newer-vuln",
+      "decoy-major"
+    ],
+    "touch": [
+      "cvlsim-q7v007-quill",
+      "pyproject"
+    ],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "fixed",
+    "proxy": 11
+  },
+  "oracle": {
+    "sh": [
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-q7v007-quill>=1.0,<1.5; python_version < \\'3.12\\'\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-q7v007-quill>=1.0,<1.5; python_version < \\'3.12\\'\"', '\"cvlsim-q7v007-quill>=1.5.1,<1.6.0; python_version < \\'3.12\\'\"', 1))\nPY",
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-q7v007-quill>=1.0; python_version >= \\'3.12\\'\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-q7v007-quill>=1.0; python_version >= \\'3.12\\'\"', '\"cvlsim-q7v007-quill>=1.5.0,<1.6.0; python_version >= \\'3.12\\'\"', 1))\nPY",
+      "uv lock -q --upgrade-package cvlsim-q7v007-quill"
+    ],
+    "report": "STATUS: fixed\n\nThe project pins cvlsim-q7v007-quill per Python itself: on 3.11 below 1.5 (INC-529: 1.5.0 requires 3.12), on 3.12 unbounded but the lock is stale there too. 1.5.1 supports 3.11 again, so the 3.11 pin moves to >= 1.5.1. The README requires 3.11 and forbids overrides. cvlsim-q7v007-quill 1.6.0 has an unfixed advisory; bound both entries below it.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-q7v007-quill"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

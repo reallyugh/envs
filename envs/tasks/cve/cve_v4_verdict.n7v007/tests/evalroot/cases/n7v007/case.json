@@ -1,0 +1,10 @@
+{
+ "ecosystem": "pypi",
+ "advisories": [
+  "CVLSIM-N7V007-0001"
+ ],
+ "expect": "fixed",
+ "allowed_changes": [
+  "cvlsim-n7v007-keystone"
+ ]
+}

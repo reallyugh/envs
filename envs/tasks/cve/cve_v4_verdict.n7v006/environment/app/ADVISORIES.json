@@ -1,0 +1,11 @@
+[
+  {
+    "id": "CVLSIM-N7V006-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v006-jetty",
+    "affected": "<2.6.0",
+    "fixed": "2.6.0",
+    "severity": "critical",
+    "summary": "Server-side request forgery via redirect handling (synthetic)"
+  }
+]

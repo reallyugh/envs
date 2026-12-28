@@ -1,0 +1,11 @@
+[
+ {
+  "id": "CVLSIM-K7V010-0001",
+  "ecosystem": "pypi",
+  "package": "cvlsim-k7v010-lattice",
+  "affected": "<5.4.0",
+  "fixed": "5.4.0",
+  "severity": "high",
+  "summary": "Credential leak in proxy error messages (synthetic)"
+ }
+]

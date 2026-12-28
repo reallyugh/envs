@@ -1,0 +1,74 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-Y7V013-0001"
+  ],
+  "expect": "fixed",
+  "allowed_changes": [
+    "cvlsim-y7v013-halyard",
+    "cvlsim-y7v013-umbra",
+    "cvlsim-y7v013-quill"
+  ],
+  "chain": [
+    "y7v013",
+    "cvlsim-y7v013-halyard 3.0.1",
+    "cvlsim-y7v013-quill 2.4.1"
+  ],
+  "notes": "cvlsim-y7v013-quill is capped below 2.5.0 twice: by the runtime parent cvlsim-y7v013-halyard 3.0.1 and by the dev-group test helper cvlsim-y7v013-umbra 1.0.0 (pinned exactly in [dependency-groups]). cvlsim-y7v013-halyard 3.1.0 and cvlsim-y7v013-umbra 1.1.0 lift both caps; cvlsim-y7v013-quill 2.5.0 adds a required timeout the old releases don't pass, so an override breaks them. cvlsim-y7v013-quill 2.6.0 has an unfixed advisory; stay below it.",
+  "family": "tangle",
+  "task": "blind",
+  "generator": "families_v4:make_tangle",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "newer_vuln": true,
+    "h_range": false,
+    "leaf_patch": "2.5.0",
+    "leaf_locked_expected": "2.4.1",
+    "decoys": 1
+  },
+  "difficulty": {
+    "constraints": [
+      "runtime-parent-cap",
+      "dev-helper-pin",
+      "upper-bound"
+    ],
+    "traps": [
+      "patch-breaks-old-parent",
+      "dev-group-only",
+      "newer-vuln",
+      "decoy-major"
+    ],
+    "touch": [
+      "cvlsim-y7v013-halyard",
+      "cvlsim-y7v013-quill",
+      "cvlsim-y7v013-umbra",
+      "pyproject"
+    ],
+    "code_sites": 0,
+    "hidden_sites": 0,
+    "advisories_reported": 1,
+    "outcome": "fixed",
+    "proxy": 11
+  },
+  "oracle": {
+    "sh": [
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '[tool.uv]\\npackage = false\\n' in s, 'oracle: pattern not found'\np.write_text(s.replace('[tool.uv]\\npackage = false\\n', '[tool.uv]\\npackage = false\\nconstraint-dependencies = [\"cvlsim-y7v013-quill<2.6.0\"]\\n', 1))\nPY",
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-y7v013-umbra==1.0.0\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-y7v013-umbra==1.0.0\"', '\"cvlsim-y7v013-umbra==1.1.0\"', 1))\nPY",
+      "uv lock -q --upgrade-package cvlsim-y7v013-halyard --upgrade-package cvlsim-y7v013-umbra --upgrade-package cvlsim-y7v013-quill"
+    ],
+    "report": "STATUS: fixed\n\ncvlsim-y7v013-quill is capped below 2.5.0 twice: by the runtime parent cvlsim-y7v013-halyard 3.0.1 and by the dev-group test helper cvlsim-y7v013-umbra 1.0.0 (pinned exactly in [dependency-groups]). cvlsim-y7v013-halyard 3.1.0 and cvlsim-y7v013-umbra 1.1.0 lift both caps; cvlsim-y7v013-quill 2.5.0 adds a required timeout the old releases don't pass, so an override breaks them. cvlsim-y7v013-quill 2.6.0 has an unfixed advisory; stay below it.\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-y7v013-quill"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

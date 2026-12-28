@@ -1,0 +1,10 @@
+{
+ "ecosystem": "pypi",
+ "advisories": [
+  "CVLSIM-Q7V002-0001"
+ ],
+ "expect": "fixed",
+ "allowed_changes": [
+  "cvlsim-q7v002-halyard"
+ ]
+}

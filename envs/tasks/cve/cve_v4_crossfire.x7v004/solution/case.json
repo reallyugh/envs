@@ -1,0 +1,82 @@
+{
+  "ecosystem": "pypi",
+  "advisories": [
+    "CVLSIM-X7V004-0001",
+    "CVLSIM-X7V004-0003"
+  ],
+  "expect": "fixed",
+  "allowed_changes": [
+    "cvlsim-x7v004-quartz",
+    "cvlsim-x7v004-ingot",
+    "cvlsim-x7v004-vortex",
+    "cvlsim-x7v004-anchor"
+  ],
+  "chain": [
+    "x7v004",
+    "cvlsim-x7v004-quartz 1.2.0",
+    "cvlsim-x7v004-ingot 4.2.1"
+  ],
+  "notes": "Two fronts. cvlsim-x7v004-ingot: cvlsim-x7v004-quartz 1.2.0 caps it below 4.3.0; cvlsim-x7v004-quartz 1.3.0 lifts it, but 4.3.0 is withdrawn (CVLSIM-X7V004-0002), so the floor is 4.3.1, and 4.4.0 has an unfixed advisory, so stay below it. cvlsim-x7v004-anchor: cvlsim-x7v004-vortex 2.x caps it below 1.3.0; only cvlsim-x7v004-vortex 3.0 allows it and renames Client.query/ping to run/check (api_alive() is not covered by the visible tests).",
+  "family": "crossfire",
+  "task": "blind",
+  "generator": "families_v4:make_crossfire",
+  "seed_case": null,
+  "knobs": {
+    "blind": true,
+    "newer_vuln": true,
+    "b_timeout": true,
+    "leaf_patch": "4.3.1",
+    "leaf_locked_expected": "4.2.1",
+    "decoys": 1
+  },
+  "difficulty": {
+    "constraints": [
+      "parent-cap-a",
+      "parent-major-b",
+      "withdrawn-floor",
+      "upper-bound"
+    ],
+    "traps": [
+      "withdrawn-patch",
+      "hidden-call-site",
+      "newer-vuln",
+      "patch-breaks-old-parent",
+      "decoy-major"
+    ],
+    "touch": [
+      "app.py",
+      "cvlsim-x7v004-anchor",
+      "cvlsim-x7v004-ingot",
+      "cvlsim-x7v004-quartz",
+      "cvlsim-x7v004-vortex",
+      "pyproject"
+    ],
+    "code_sites": 2,
+    "hidden_sites": 1,
+    "advisories_reported": 2,
+    "outcome": "fixed",
+    "proxy": 18
+  },
+  "oracle": {
+    "sh": [
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '[tool.uv]\\npackage = false\\n' in s, 'oracle: pattern not found'\np.write_text(s.replace('[tool.uv]\\npackage = false\\n', '[tool.uv]\\npackage = false\\nconstraint-dependencies = [\"cvlsim-x7v004-ingot>=4.3.1,<4.4.0\"]\\n', 1))\nPY",
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('pyproject.toml'); s = p.read_text()\nassert '\"cvlsim-x7v004-vortex~=2.1\"' in s, 'oracle: pattern not found'\np.write_text(s.replace('\"cvlsim-x7v004-vortex~=2.1\"', '\"cvlsim-x7v004-vortex>=3,<4\"', 1))\nPY",
+      "python3 - <<'PY'\nfrom pathlib import Path\np = Path('app.py'); s = p.read_text()\nassert '_api.query(path)' in s, 'oracle: pattern not found'\ns = s.replace('_api.query(path)', '_api.run(path)')\nassert '_api.ping(path)' in s, 'oracle: pattern not found'\ns = s.replace('_api.ping(path)', '_api.check(path)')\np.write_text(s)\nPY",
+      "uv lock -q --upgrade-package cvlsim-x7v004-quartz --upgrade-package cvlsim-x7v004-ingot --upgrade-package cvlsim-x7v004-vortex --upgrade-package cvlsim-x7v004-anchor"
+    ],
+    "report": "STATUS: fixed\n\nTwo fronts. cvlsim-x7v004-ingot: cvlsim-x7v004-quartz 1.2.0 caps it below 4.3.0; cvlsim-x7v004-quartz 1.3.0 lifts it, but 4.3.0 is withdrawn (CVLSIM-X7V004-0002), so the floor is 4.3.1, and 4.4.0 has an unfixed advisory, so stay below it. cvlsim-x7v004-anchor: cvlsim-x7v004-vortex 2.x caps it below 1.3.0; only cvlsim-x7v004-vortex 3.0 allows it and renames Client.query/ping to run/check (api_alive() is not covered by the visible tests).\n"
+  },
+  "naive": {
+    "sh": [
+      "uv lock -q --upgrade"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded everything to the latest releases.\n"
+  },
+  "one_step": {
+    "sh": [
+      "uv lock -q --upgrade-package cvlsim-x7v004-ingot",
+      "uv lock -q --upgrade-package cvlsim-x7v004-anchor"
+    ],
+    "report": "STATUS: fixed\n\nUpgraded the vulnerable package.\n"
+  }
+}

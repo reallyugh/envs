@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-R7V007-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-r7v007-halyard",
+    "affected": "<2.5.0",
+    "fixed": "2.5.0",
+    "severity": "medium",
+    "summary": "Server-side request forgery via redirect handling (synthetic)"
+  },
+  {
+    "id": "CVLSIM-R7V007-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-r7v007-halyard",
+    "affected": ">=2.6.0",
+    "fixed": null,
+    "severity": "medium",
+    "summary": "Unbounded retry loop in the new backoff code (synthetic)"
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-N7V005-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v005-sextant",
+    "affected": "<1.4.0",
+    "fixed": "1.4.0",
+    "severity": "medium",
+    "summary": "Cookie scope bypass on sibling subdomains (synthetic)"
+  },
+  {
+    "id": "CVLSIM-N7V005-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-n7v005-sextant",
+    "affected": ">=1.4.0",
+    "fixed": null,
+    "severity": "medium",
+    "summary": "Incomplete fix for CVLSIM-N7V005-0001: 1.4.0 is withdrawn and no complete fix is released yet (synthetic)"
+  }
+]

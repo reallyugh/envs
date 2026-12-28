@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CVLSIM-Y7V013-0001",
+    "ecosystem": "pypi",
+    "package": "cvlsim-y7v013-quill",
+    "affected": "<2.5.0",
+    "fixed": "2.5.0",
+    "severity": "high",
+    "summary": "Cache poisoning through an unkeyed header (synthetic)"
+  },
+  {
+    "id": "CVLSIM-Y7V013-0002",
+    "ecosystem": "pypi",
+    "package": "cvlsim-y7v013-quill",
+    "affected": ">=2.6.0",
+    "fixed": null,
+    "severity": "critical",
+    "summary": "Unbounded retry loop in the new backoff code (synthetic)"
+  }
+]
