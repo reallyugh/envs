@@ -11,7 +11,7 @@ actually did.
 
 | Path | What it is |
 |---|---|
-| `envs/` | 20 ops tasks (5 sysadmin, 5 Docker/OCI, 6 Kubernetes, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
+| `envs/` | 51 tasks (5 sysadmin, 5 Docker/OCI, 9 live Kubernetes, 10 offline Kubernetes, 8 Kubernetes/ops code, 9 DevSecOps, 1 ops, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
 | `tasks/` | 4 more coding tasks in Harbor format (buggy repo + hidden `tests/test.sh`). |
 | `evals/` | Scored runs: fixed dev/test split, oracle and no-op baselines, reasoning-effort settings, served-model checks, resumable runs with a spend cap, reports. See [evals/README.md](evals/README.md). |
 | `traces/` | Agent loop, Tinker/OpenAI-compatible clients, trajectory schema, SFT filter, redacted trace storage. See [traces/README.md](traces/README.md). |
@@ -25,8 +25,8 @@ still lacks for it, and why it is still unproven.
 ## Status
 
 - **Tasks:** every sysadmin, Docker and coding task validates (the reference fix passes, doing
-  nothing fails). The 6 Kubernetes tasks were checked against a k3s API server, but no pod started
-  in the sandbox they were built in.
+  nothing fails). The live Kubernetes tasks are validated on a
+  kind cluster in CI ([live-kind.yml](.github/workflows/live-kind.yml)).
 - **Evals (coding tasks, 3 attempts each, dev + test):** [evals/results](evals/results/INDEX.md)
 
   | run | mean | test | dev | cost |
@@ -42,7 +42,7 @@ still lacks for it, and why it is still unproven.
   reported the fix as verified without exercising that edge case.
 - **Not run yet:** the sysadmin, Docker and Kubernetes tasks against a model (they need Docker),
   any Tinker call, and any training.
-- 76 offline tests pass (2 need optional extras and are skipped).
+- 241 offline tests are collected and run in CI.
 
 ---
 
@@ -224,7 +224,7 @@ This project follows Hugging Face's [**Harness Adapters at Scale**](https://hugg
 
 - **[Hugging Face](https://huggingface.co/blog/harness-adapters-at-scale)**: the overall approach of training a model against an unmodified agent harness, and the released `harness-hub/Qwen3.8-27B-pi-adapted` adapter used as a reference point.
 - **Earendil's minimal `pi` harness** (`@earendil-works/pi-coding-agent`): the coding agent. It is installed as a dependency and runs unmodified.
-- **[Harbor](https://github.com/laude-institute/harbor) / [OpenEnv](https://github.com/meta-pytorch/OpenEnv)**: the task format (`instruction.md`, environment, hidden `tests/test.sh`, reward file) and validation conventions.
+- **[Harbor](https://github.com/harbor-framework/harbor) / [OpenEnv](https://github.com/openenv/OpenEnv)**: the task format (`instruction.md`, environment, hidden `tests/test.sh`, reward file) and validation conventions.
 - **[TRL](https://github.com/huggingface/trl)**: `HarnessAsyncGRPOTrainer` for the 2×GPU path, plus GRPO training with [PEFT](https://github.com/huggingface/peft) (LoRA/QLoRA).
 - **[vLLM](https://github.com/vllm-project/vllm)**: policy serving and the token/logprob capture.
 - **[Qwen](https://huggingface.co/Qwen)** models.
