@@ -1,6 +1,6 @@
-# envs: test and improve AI agents on DevOps work
+# envs: test and improve AI agents on infra and SecOps work
 
-Coding agents often say "done" when the problem is still there. This repo has small, checkable DevOps tasks to catch that
+Coding agents often say "done" when the problem is still there. This repo has small, checkable infra and SecOps tasks to catch that
 (Kubernetes, Docker, Linux, dependency and pipeline fixes), and tools to score agents on them and train models on the results.
 
 ## Start here: the finish check
