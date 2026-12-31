@@ -63,7 +63,7 @@ run with scripted replies so far.
 
 "Solved" was decided by hidden tests, never by the verdict of auto-verify, and the same way for both rows. So a false "no difference" could not turn a failed
 try into a solved one. These faults can have changed how much the check helped, and the counts under "What it missed". We have not counted how often they
-happened.
+happened. One more change since: `python3` in a script is now the one from the version's own `.venv`, if there is one.
 
 **What it costs.** Per try, on average:
 
@@ -125,7 +125,7 @@ Outputs can contain your data: look before you share them.
   and crashes or hangs now is a finding.
 - **Dependency updates** are compared only if both versions can be installed with `uv`, each in its own `.venv`: from `uv.lock`, or else from a `requirements.txt`
   in the project's main folder. If any other dependency file changed (`package.json`, `requirements-dev.txt`, a `pyproject.toml` without a lock, a Dockerfile),
-  or if installing fails, the result is **not checked** unless a difference was found. Without a dependency change, other projects run with what is on the machine.
+  the result is **not checked** unless a difference was found. If installing fails after such a change, the check stops there: **not checked**. Without a dependency change, other projects run with what is on the machine.
 - Files over 1 MB, links and file permissions are not copied. If one of them changed, the result is **not checked** as well.
 - If the time runs out before every script has run, or a script no longer gives a usable result after the repair, the result is **not checked**.
 - At the end, at the time limit and on Ctrl-C or SIGTERM, every command the models started is stopped. `kill -9` on this program cannot be caught. On macOS a
