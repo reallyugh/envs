@@ -1,0 +1,35 @@
+name: finish-check
+
+# No model, no secrets, no paid service: unit tests, then the example task's check on a throwaway kind cluster.
+on:
+  pull_request:
+    paths: ["finish-check/**", ".github/workflows/finish-check.yml"]
+  push:
+    branches: [main]
+    paths: ["finish-check/**", ".github/workflows/finish-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm install -g @earendil-works/pi-coding-agent@1.5.2
+      - run: node --experimental-strip-types --test finish-check/tests/finish_check.test.mjs
+
+  example-task:
+    runs-on: ubuntu-24.04  # has kind, kubectl and Docker
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash finish-check/try/selftest.sh
