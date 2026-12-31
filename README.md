@@ -34,7 +34,7 @@ actually did.
 | Path | What it is |
 |---|---|
 | `finish-check/` | The Pi extension above, with an example task and tests that need no model. See [finish-check/README.md](finish-check/README.md). |
-| `check-loop/` | The next step after the finish check: your own check runs on the live cluster each time the model says it is done, for up to 3 rounds. Not measured with a real model yet. See [check-loop/README.md](check-loop/README.md). |
+| `check-loop/` | The next step after the finish check: your own check runs on the live cluster each time the model says it is done. At most 4 checks, so the model is sent back at most 3 times. Not measured with a real model yet. See [check-loop/README.md](check-loop/README.md). |
 | `envs/` | 51 tasks (5 sysadmin, 5 Docker/OCI, 9 live Kubernetes, 10 offline Kubernetes, 8 Kubernetes/ops code, 9 DevSecOps, 1 ops, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
 | `tasks/` | 4 more coding tasks in Harbor format (buggy repo + hidden `tests/test.sh`). |
 | `evals/` | Scored runs: fixed dev/test split, oracle and no-op baselines, reasoning-effort settings, served-model checks, resumable runs with a spend cap, reports. See [evals/README.md](evals/README.md). |
