@@ -1,4 +1,26 @@
-# envs: agent environments, evals and RL post-training plumbing
+# envs: test and improve AI agents on infra and SecOps work
+
+Coding agents often say "done" when the problem is still there. This repo has small, checkable infra and SecOps tasks to catch that
+(Kubernetes, Docker, Linux, dependency and pipeline fixes), and tools to score agents on them and train models on the results.
+
+## Start here: the finish check
+
+An agent fixes the YAML file, never applies it, and reports success. The cluster is as broken as before.
+[`finish-check/`](finish-check/README.md) is a 26-line extension for the [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+coding agent. The first time the model says it is done, it is asked once to look at the live cluster and fix what is missing.
+
+Tries solved on four Kubernetes practice tasks, 12 tries each, graded by code on a real cluster:
+
+| Model (stock, not fine-tuned) | Without the check | With the check |
+|---|---|---|
+| Qwen3.5-9B | 15 of 48 | 47 of 48 |
+| Qwen3.6-35B-A3B (FP8) | 24 of 48 | 47 of 48 |
+
+**Limits:** only four tasks, the message was written after seeing this failure, and it costs about 1.6 to 2 times the model turns.
+A repeat on tasks it was not tuned on is still to be done.
+[Full numbers and limits](finish-check/README.md#what-we-measured) · [Try it on kind](finish-check/README.md#try-it-on-kind)
+
+## What is in this repo
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/reallyugh/envs/blob/main/notebooks/colab_qwen38_27b_pi_coevolve.ipynb)
 
@@ -11,6 +33,7 @@ actually did.
 
 | Path | What it is |
 |---|---|
+| `finish-check/` | The Pi extension above, with an example task and tests that need no model. See [finish-check/README.md](finish-check/README.md). |
 | `envs/` | 51 tasks (5 sysadmin, 5 Docker/OCI, 9 live Kubernetes, 10 offline Kubernetes, 8 Kubernetes/ops code, 9 DevSecOps, 1 ops, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
 | `tasks/` | 4 more coding tasks in Harbor format (buggy repo + hidden `tests/test.sh`). |
 | `evals/` | Scored runs: fixed dev/test split, oracle and no-op baselines, reasoning-effort settings, served-model checks, resumable runs with a spend cap, reports. See [evals/README.md](evals/README.md). |
@@ -18,7 +41,6 @@ actually did.
 | `src/pi_coevolve/`, `scripts/` | GRPO/QLoRA training (TRL, vLLM) and the Tinker port; design in [SPEC.md](SPEC.md). |
 | `safeagents/` | Guard that screens the agent's tool calls (no reading hidden tests, reward files or secrets). |
 | `viewer/` | Step-by-step HTML, images and videos of agent runs. See [viewer/README.md](viewer/README.md). |
-| `finish-check/` | A Pi extension that asks the agent once to check the live cluster before it says it is done. See [finish-check/README.md](finish-check/README.md). |
 
 **RL recipe:** [docs/RL_RECIPE.md](docs/RL_RECIPE.md) describes SFT followed by GRPO in plain terms, what this repository
 still lacks for it, and why it is still unproven.
@@ -41,8 +63,8 @@ still lacks for it, and why it is still unproven.
   `repo_stream.chunked-parser` (the decoder waits for the trailing CRLF instead of emitting the
   chunk's bytes as soon as they arrive). In every failure the model ended in 5–6 steps and
   reported the fix as verified without exercising that edge case.
-- **Not run yet:** the sysadmin, Docker and Kubernetes tasks against a model (they need Docker),
-  any Tinker call, and any training.
+- **No published results yet:** the sysadmin, Docker and Kubernetes tasks in this repo's own evaluation runner,
+  Tinker runs, and training. The finish check numbers above come from a separate setup, described in its README.
 - 241 offline tests are collected and run in CI.
 
 ---
