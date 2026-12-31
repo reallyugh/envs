@@ -18,6 +18,7 @@ actually did.
 | `src/pi_coevolve/`, `scripts/` | GRPO/QLoRA training (TRL, vLLM) and the Tinker port; design in [SPEC.md](SPEC.md). |
 | `safeagents/` | Guard that screens the agent's tool calls (no reading hidden tests, reward files or secrets). |
 | `viewer/` | Step-by-step HTML, images and videos of agent runs. See [viewer/README.md](viewer/README.md). |
+| `finish-check/` | A Pi extension that asks the agent once to check the live cluster before it says it is done. See [finish-check/README.md](finish-check/README.md). |
 
 **RL recipe:** [docs/RL_RECIPE.md](docs/RL_RECIPE.md) describes SFT followed by GRPO in plain terms, what this repository
 still lacks for it, and why it is still unproven.

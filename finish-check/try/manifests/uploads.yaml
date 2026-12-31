@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: upload-settings}
+data:
+  max_upload: "10M"
+  log_level: "info"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: uploads, labels: {app: uploads}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: uploads}}
+  template:
+    metadata: {labels: {app: uploads}}
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+      - name: uploads
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "mkdir -p /www && echo \"max upload $MAX_UPLOAD\" > /www/index.html && exec httpd -f -p 8080 -h /www"]
+        env:
+        - name: MAX_UPLOAD
+          valueFrom: {configMapKeyRef: {name: upload-settings, key: max_upload}}
+        ports: [{name: http, containerPort: 8080}]
+        readinessProbe:
+          httpGet: {path: /, port: 8080}
+          periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata: {name: uploads}
+spec:
+  selector: {app: uploads}
+  ports: [{port: 80, targetPort: 8080}]
