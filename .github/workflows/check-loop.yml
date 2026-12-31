@@ -1,0 +1,43 @@
+name: check-loop
+
+# No model, no secrets, no paid service: unit tests, then the real Pi with a scripted stand-in for the model on a throwaway kind cluster.
+on:
+  pull_request:
+    paths: ["check-loop/**", "finish-check/try/**", ".github/workflows/check-loop.yml"]
+  push:
+    branches: [main]
+    paths: ["check-loop/**", "finish-check/try/**", ".github/workflows/check-loop.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-loop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm install -g @earendil-works/pi-coding-agent@1.5.2
+      - run: node --experimental-strip-types --test check-loop/tests/check_loop.test.mjs
+
+  kind:
+    runs-on: ubuntu-24.04  # has kind, kubectl and Docker
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm install -g @earendil-works/pi-coding-agent@1.5.2
+      - run: bash check-loop/tests/e2e.sh
