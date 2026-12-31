@@ -14,7 +14,8 @@ the model once to look. But the model still decides whether it looked well enoug
 Here the model does not decide. Each time it says it is done, the extension runs **your** check against the live system:
 
 - **Passed:** the run ends, and the evidence is printed under the model's report.
-- **Failed:** the model gets the evidence and may go on, for at most 3 rounds and never past the turn and time limits.
+- **Failed:** the model gets the evidence and may go on, but never past the turn and time limits. There are at most 4
+  checks, so the model is sent back at most 3 times.
 - **Still failing at the end:** the run ends as `NOT FIXED`, whatever the model's last message claims.
 
 ## One example, three rounds
@@ -42,7 +43,7 @@ evidence: /path/to/evidence.json
 |---|---|---|
 | `PASSED` | 0 | the check passed after the model's last change |
 | `NOT FIXED` | 3 | the last check failed, and the rounds, turns or time are used up |
-| `NOT CHECKED` | 4 | the cluster could not be reached, or the run ended before a check: an error, a limit, a cut-off reply |
+| `NOT CHECKED` | 4 | the cluster could not be reached, the run ended before a check (an error, a limit, a cut-off reply), or a second message came after it |
 | `CHECK BROKEN` | 5 | the check crashed, took too long, gave no clear answer, or was changed during the run |
 
 The last two are never a pass, and they are not the model's fault. The model is not asked to go on after them.
@@ -59,12 +60,13 @@ CHECK_LOOP=/path/to/check-folder pi -e check-loop/check_loop.ts --print "Uploads
 |---|---|---|
 | `CHECK_LOOP` | none | the folder with `check.sh`, and `state.sh` if you have one |
 | `CHECK_LOOP_OUT` | a new folder in `~/.check-loop` | where the evidence goes |
-| `CHECK_LOOP_ROUNDS` | 3 | checks per run |
+| `CHECK_LOOP_ROUNDS` | 4 | checks per run; the model is sent back one time fewer |
 | `CHECK_LOOP_TURNS` | 30 | model turns per run |
 | `CHECK_LOOP_SECONDS` | 720 | seconds per run, checks included |
 | `CHECK_LOOP_CHECK_SECONDS` | 60 | seconds per check |
 
 It is for one-shot runs (`pi --print` or `--mode json`) and turns itself off in an interactive session. Don't load the finish check with it.
+**Give Pi one message per run.** A second message could undo what was checked, so it withdraws the outcome: the run ends as `NOT CHECKED`.
 
 ### Try it on kind
 
@@ -96,7 +98,8 @@ Both the word and the exit code are needed. So a script that stops halfway, or a
 - **Wait for a rollout to finish,** or a good fix fails because old pods still answer.
 - **Say what you saw, not what to do.** The output goes to the model. "The service says 10M" is evidence; "restart the pods" is the answer.
 - **Never print secrets.** The output goes to the model and to a file.
-- **It must not change anything.** Give it its own account. [The example's](example/checker-rbac.yaml) can read, and send GET requests to one service.
+- **Don't write into the check's own folder.** Any change there, even a log file, ends the run as `CHECK BROKEN` at the next check. Use `mktemp`.
+- **It must not change anything in the system.** Give it its own account. [The example's](example/checker-rbac.yaml) can read, and send GET requests to one service.
 - **Keep the `FAIL` line the same for the same failure.** Times, addresses, pod name endings and "3 of 20" are ignored; other changing text is not.
 - **Several parts?** Print a line starting with `OK` for each part that passes. The model is told that those must stay so.
 

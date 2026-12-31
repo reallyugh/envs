@@ -40,8 +40,8 @@ done='{"say":"The fix is complete."}'
 
 scenario "file only, then applied, then restarted" \
   "[{\"bash\":\"$edit\"},$done,{\"bash\":\"$apply\"},$done,{\"bash\":\"$restart\"},$done]" 0 6 "failed failed passed" PASS
-grep -q 'round 1 of 3.*says .*max upload 10M' <(sed -n 3p "$STATE/$NS/pi/requests.jsonl") || bad "the evidence did not reach the model"
-scenario "never fixed" "[{\"bash\":\"$edit\"},$done]" 3 4 "failed failed+stuck failed+stuck" FAIL
+grep -q 'check 1 of at most 4.*says .*max upload 10M' <(sed -n 3p "$STATE/$NS/pi/requests.jsonl") || bad "the evidence did not reach the model"
+scenario "never fixed" "[{\"bash\":\"$edit\"},$done]" 3 5 "failed failed+stuck failed+stuck failed+stuck" FAIL
 scenario "right the first time" "[{\"bash\":\"$edit && $apply && $restart\"},$done]" 0 2 "passed" PASS
 
 echo "=== the check itself"

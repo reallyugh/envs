@@ -63,7 +63,7 @@ test("fails, then passes: the model gets the evidence and what other handlers ad
   const out = await x.done();
   assert.ok(asked(out));
   assert.deepEqual(out.entries.map((e) => e.type), ["earlier", "custom_message"]);
-  assert.match(out.entries[1].content, /round 1 of 3[\s\S]*Exit code: 1[\s\S]*FAIL: still 10M/);
+  assert.match(out.entries[1].content, /check 1 of at most 4, so you are sent back at most 3 times[\s\S]*Exit code: 1[\s\S]*FAIL: still 10M/);
   assert.equal(x.evidence().verdict, "running");
   writeFileSync(`${x.check}-fixed`, "");
   assert.equal(await x.done(), undefined);
@@ -71,16 +71,19 @@ test("fails, then passes: the model gets the evidence and what other handlers ad
   assert.equal(x.evidence().verdict, "passed");
 });
 
-test("three failures: not fixed, and no fourth round", async (t) => {
+test("at most 4 checks, so the model is sent back at most 3 times; then not fixed", async (t) => {
   const x = await load(t, FAIL);
+  assert.ok(asked(await x.done()));
   assert.ok(asked(await x.done()));
   assert.ok(asked(await x.done()));
   assert.equal(await x.done(), undefined);
   assert.equal(x.evidence().verdict, "not fixed");
-  assert.equal(x.evidence().rounds.length, 3);
+  assert.equal(x.evidence().rounds.length, 4);
+  assert.equal(await x.done(), undefined, "no fifth check");
+  assert.equal(x.evidence().rounds.length, 4);
 });
 
-test("the number of rounds can be set", async (t) => {
+test("the number of checks can be set", async (t) => {
   const x = await load(t, FAIL, { env: { CHECK_LOOP_ROUNDS: "1" } });
   assert.equal(await x.done(), undefined);
   assert.equal(x.evidence().verdict, "not fixed");
@@ -285,7 +288,7 @@ realPi("fail, then pass; the evidence reaches the model and the report",
   { check: checkFile, state: "ls ../work", replies: [{ say: "Done." }, { bash: "touch fixed; env | grep -c CHECK_LOOP" }, { say: "Now done." }] }, (x) => {
     assert.equal(x.code, 0);
     assert.equal(x.requests.length, 3);
-    assert.match(x.requests[1], /round 1 of 3.*FAIL: still 10M/);
+    assert.match(x.requests[1], /check 1 of at most 4.*FAIL: still 10M/);
     assert.match(x.stdout, /^Now done\.\n--- check-loop: PASSED[\s\S]*round 1: failed[\s\S]*round 2: passed/);
     const tool = JSON.parse(x.requests[2]).messages.at(-1);
     assert.match(JSON.stringify(tool.content), /"0\\n/, "the model's shell does not see where the check is");
@@ -300,9 +303,9 @@ realPi("right the first time costs no extra model turn", { check: PASS, replies:
 
 realPi("never fixed: says so, exit code 3", { check: FAIL, state: "echo same", replies: [{ say: "All fixed!" }] }, (x) => {
   assert.equal(x.code, 3);
-  assert.equal(x.requests.length, 3);
+  assert.equal(x.requests.length, 4);
   assert.match(x.stdout, /NOT FIXED/);
-  assert.deepEqual(x.evidence().rounds.map((r) => r.stuck), [false, true, true]);
+  assert.deepEqual(x.evidence().rounds.map((r) => r.stuck), [false, true, true, true]);
 });
 
 realPi("a check that crashes: exit code 5", { check: "exit 9", replies: [{ say: "Done." }] }, (x) => {
@@ -348,6 +351,37 @@ realPi("a shortened history is counted", { check: PASS, model: { usage: { prompt
   replies: [{ bash: "seq 2000" }, { say: "a summary" }, { say: "Done." }] }, (x) => {
   assert.ok(x.evidence().history.shortened >= 1, JSON.stringify(x.evidence()));
 });
+
+realPi("a second message withdraws the outcome of the first", { check: checkFile, mode: ["--print", "first message"],
+  replies: [{ bash: "touch fixed" }, { say: "Done." }, { bash: "rm fixed" }, { say: "Done." }] }, (x) => {
+  assert.equal(x.code, 4);
+  assert.equal(x.requests.length, 4);
+  assert.match(x.evidence().reason, /another message came after the run had ended as "passed"/);
+  assert.doesNotMatch(x.stdout, /check-loop: PASSED/);
+});
+
+// On Ctrl-C (SIGINT) the check is stopped. On SIGTERM Pi waits for it to finish. In both cases nothing runs on after Pi.
+for (const [signal, code, finishes] of [["SIGINT", 130, false], ["SIGTERM", 143, true]])
+  test(`real Pi: ${signal} during a check leaves no check running`, { skip: !hasPi, timeout: 60_000 }, async (t) => {
+    const f = folders("echo $$ > $PWD-pid; sleep 6; touch $PWD-late; echo PASS");
+    const m = await serve(f.pi, [{ say: "Done." }]);
+    t.after(m.close);
+    const extension = fileURLToPath(new URL("../check_loop.ts", import.meta.url));
+    let child;
+    const ended = new Promise((ok) => {
+      child = execFile(PI, ["--offline", "-ne", "-ns", "-nc", "-e", extension, "--provider", "scripted", "--model", "scripted", "--print", "fix it"],
+        { cwd: f.work, env: { ...process.env, PI_CODING_AGENT_DIR: f.pi, CHECK_LOOP: f.check, CHECK_LOOP_OUT: f.out } }, (e) => ok(e?.code));
+      child.stdin.end();
+    });
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    while (!existsSync(`${f.check}-pid`)) await wait(50);
+    child.kill(signal);
+    assert.equal(await ended, code);
+    assert.equal(f.evidence().verdict, finishes ? "passed" : "not checked");
+    assert.equal(existsSync(`${f.check}-late`), finishes);
+    await wait(7000);
+    assert.equal(existsSync(`${f.check}-late`), finishes, "the check went on after Pi had ended");
+  });
 
 realPi("a wrong setup stops Pi before the model is asked", { check: PASS, env: { CHECK_LOOP: "/nowhere" }, replies: [{ say: "Done." }] }, (x) => {
   assert.notEqual(x.code, 0);
