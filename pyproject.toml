@@ -32,7 +32,8 @@ repo2rlenv = [
     "repo2rlenv[harbor]>=0.9.6",
 ]
 safeagents = [
-    "safeagents",
+    # The guard itself is the local safeagents/ folder. There is no "safeagents" package on PyPI, so don't list one:
+    # the install fails today, and anyone could register the name later.
     "atif-scan",
 ]
 tinker = [

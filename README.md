@@ -11,7 +11,7 @@ actually did.
 
 | Path | What it is |
 |---|---|
-| `envs/` | 20 ops tasks (5 sysadmin, 5 Docker/OCI, 6 Kubernetes, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
+| `envs/` | 51 tasks (5 sysadmin, 5 Docker/OCI, 9 live Kubernetes, 10 offline Kubernetes, 8 Kubernetes/ops code, 9 DevSecOps, 1 ops, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
 | `tasks/` | 4 more coding tasks in Harbor format (buggy repo + hidden `tests/test.sh`). |
 | `evals/` | Scored runs: fixed dev/test split, oracle and no-op baselines, reasoning-effort settings, served-model checks, resumable runs with a spend cap, reports. See [evals/README.md](evals/README.md). |
 | `traces/` | Agent loop, Tinker/OpenAI-compatible clients, trajectory schema, SFT filter, redacted trace storage. See [traces/README.md](traces/README.md). |
@@ -26,8 +26,8 @@ still lacks for it, and why it is still unproven.
 ## Status
 
 - **Tasks:** every sysadmin, Docker and coding task validates (the reference fix passes, doing
-  nothing fails). The 6 Kubernetes tasks were checked against a k3s API server, but no pod started
-  in the sandbox they were built in.
+  nothing fails). The live Kubernetes tasks are validated on a
+  kind cluster in CI ([live-kind.yml](.github/workflows/live-kind.yml)).
 - **Evals (coding tasks, 3 attempts each, dev + test):** [evals/results](evals/results/INDEX.md)
 
   | run | mean | test | dev | cost |
@@ -43,13 +43,13 @@ still lacks for it, and why it is still unproven.
   reported the fix as verified without exercising that edge case.
 - **Not run yet:** the sysadmin, Docker and Kubernetes tasks against a model (they need Docker),
   any Tinker call, and any training.
-- 76 offline tests pass (2 need optional extras and are skipped).
+- 241 offline tests are collected and run in CI.
 
 ---
 
 ## Architecture Overview
 
-Instead of re-implementing the agent loop inside the trainer, **Earendil's minimal `pi` harness (`@earendil-works/pi-coding-agent@1.5.2`) runs unmodified** against real Harbor tasks, while a transparent capture + `safeagents` proxy records the exact engine `prompt_token_ids`, `completion_token_ids`, and `processed_logprobs` from vLLM:
+Instead of re-implementing the agent loop inside the trainer, **Earendil's minimal `pi` harness (`@earendil-works/pi-coding-agent@1.5.2`) runs unmodified** against tasks in [Harbor](https://github.com/harbor-framework/harbor)'s folder format, while a transparent capture + `safeagents` proxy records the exact engine `prompt_token_ids`, `completion_token_ids`, and `processed_logprobs` from vLLM:
 
 ```text
 Harbor Task (tasks/<repo>.<slug>/)
@@ -98,6 +98,8 @@ python scripts/hosted_rl_loop.py --config configs/hosted_tinker_inkling2_mini.ya
 The Colab path below is eval-only for Inkling models: `scripts/train_colab_qlora_grpo.py` refuses
 them, because bitsandbytes QLoRA can't train Inkling's NVFP4/MXFP8 experts.
 
+The diagram above is the Colab path, which uses the Harbor folder format but imports neither Harbor nor OpenEnv. The 2×GPU path is different (see [below](#upgrade-path-gcp-free-credits-2gpu-live-asyncgrpo)).
+
 ## Quickstart on Google Colab (Zero AWS/GCP Spend)
 
 1. Open [`notebooks/colab_qwen38_27b_pi_coevolve.ipynb`](notebooks/colab_qwen38_27b_pi_coevolve.ipynb) directly in Google Colab.
@@ -139,7 +141,7 @@ python scripts/validate_envs.py --tasks-dir tasks --backend local
 python scripts/validate_envs.py --tasks-dir tasks --backend docker
 ```
 
-Every task passes all 4 semantic checks mirroring `openenv validate`:
+Every task passes 4 checks modelled on [OpenEnv](https://github.com/openenv/OpenEnv)'s `openenv validate`. They are this repo's own code (`src/pi_coevolve/validation.py`); `openenv validate` itself (1.2.0) fails these tasks because they have no `validation/openenv.json`, so `validate_envs.py --openenv-sandbox` does not work yet.
 - `semantic.oracle_max` (`solution/solve.sh` -> `1.0`)
 - `semantic.floor_gap` (noop -> `0.0`)
 - `semantic.canary_floor` (known-wrong edit -> `0.0`)
@@ -155,10 +157,20 @@ Add more tasks from any GitHub repository using **Repo2RLEnv**:
 
 ## Upgrade Path: GCP Free Credits (2×GPU Live AsyncGRPO)
 
-When you activate GCP free credits (e.g., a 2×H100 / 2×A100 VM with Docker) or Hugging Face Jobs, the exact same `tasks/` and LoRA adapters plug straight into TRL's live `HarnessAsyncGRPOTrainer`:
+**This path has not been run.** It is written against TRL's [`examples/async_grpo_harbor`](https://github.com/huggingface/trl/tree/main/examples/async_grpo_harbor) and differs from the Colab path:
+
+- It trains a new LoRA adapter; there is no option to resume from a Colab adapter.
+- Rollouts go through OpenEnv's capture proxy and pi wrapper, which installs the latest pi (not the pinned 1.5.2). The `safeagents` guard is not in this path.
+- `HarborSessionFactory` is not in the `openenv` package on PyPI. It needs a source checkout of OpenEnv on `PYTHONPATH`, matching the installed version.
 
 ```bash
-pip install -e ".[harbor,train,safeagents]"
+pip install -e ".[harbor,train]"
+
+# harbor_env (HarborSessionFactory) ships only in the OpenEnv source tree
+git clone --depth 1 --branch "v$(python -c 'from importlib.metadata import version; print(version("openenv"))')" https://github.com/openenv/OpenEnv.git ../OpenEnv
+export PYTHONPATH="$PWD/../OpenEnv/envs${PYTHONPATH:+:$PYTHONPATH}"
+# CPU check: stop here if this fails; the launcher starts vLLM on the GPU before the trainer imports it
+python -c 'from harbor_env.harness import HarborSessionFactory'
 
 # Optional: build pre-baked Pi 1.5.2 base image
 docker build -f docker/Dockerfile.pi-base -t pi-rl-base:1.5.2 .
@@ -213,7 +225,7 @@ This project follows Hugging Face's [**Harness Adapters at Scale**](https://hugg
 
 - **[Hugging Face](https://huggingface.co/blog/harness-adapters-at-scale)**: the overall approach of training a model against an unmodified agent harness, and the released `harness-hub/Qwen3.8-27B-pi-adapted` adapter used as a reference point.
 - **Earendil's minimal `pi` harness** (`@earendil-works/pi-coding-agent`): the coding agent. It is installed as a dependency and runs unmodified.
-- **[Harbor](https://github.com/laude-institute/harbor) / [OpenEnv](https://github.com/meta-pytorch/OpenEnv)**: the task format (`instruction.md`, environment, hidden `tests/test.sh`, reward file) and validation conventions.
+- **[Harbor](https://github.com/harbor-framework/harbor) / [OpenEnv](https://github.com/openenv/OpenEnv)**: the task format (`instruction.md`, environment, hidden `tests/test.sh`, reward file) and validation conventions.
 - **[TRL](https://github.com/huggingface/trl)**: `HarnessAsyncGRPOTrainer` for the 2×GPU path, plus GRPO training with [PEFT](https://github.com/huggingface/peft) (LoRA/QLoRA).
 - **[vLLM](https://github.com/vllm-project/vllm)**: policy serving and the token/logprob capture.
 - **[Qwen](https://huggingface.co/Qwen)** models.
