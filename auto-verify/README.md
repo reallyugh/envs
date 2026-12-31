@@ -45,17 +45,28 @@ The same untrained model, Qwen3.6-35B-A3B with thinking off, on 60 practice task
 
 | | Solved |
 |---|---|
-| Stock Pi | 200 of 420 |
-| With auto-verify | 317 of 420 |
+| Stock Pi | 200 of 420 (48%) |
+| With auto-verify | 317 of 420 (75%) |
+
+That is 28 points more (95% range: 22 to 34). 48 of the 60 tasks did better and 4 did worse. Of the tries the model had called done, the check
+turned 111 from wrong to right and none from right to wrong.
 
 **This folder is not the exact program behind those numbers.** The messages, the comparison and the limits are the same. The measured one ran inside our test
-harness, with separate file permissions for each part and a filter on the model's commands. This version runs stock Pi directly, and has only been
+harness, with separate file permissions for each part, a filter on the model's commands and a time limit on each of them. This version runs stock Pi directly, and has only been
 run with scripted replies so far.
 
-**What it costs.** A second conversation for every "done", and more turns for the repair. In two small trials before the test (18 checked tries each):
+**What it costs.** Per try, on average:
 
-- With an earlier version, a try took 246 seconds on average, against 106 with stock Pi.
-- With the version we measured, the second model used 30 turns on average and at most 48.
+| | Stock Pi | With auto-verify |
+|---|---|---|
+| Seconds | 109 | 214 |
+| Turns, first model | 25 | 30 |
+| Turns, second model | 0 | 24 |
+| Tokens read, both models | 309,270 | 678,135 |
+| Tokens written, both models | 5,742 | 11,035 |
+
+**What it missed.** At its first comparison it found something in 143 wrong tries and nothing in 45 others. It also raised 19 false alarms on tries that were
+already right. None of those ended up wrong.
 
 ## Read this before you trust the numbers
 
@@ -68,7 +79,7 @@ run with scripted replies so far.
 
 ## Known weak spots
 
-- **A wrong excuse.** The second model can quote a real line that does not really ask for the difference. In the last trial this happened in 2 of the 4 checked
+- **A wrong excuse.** The second model can quote a real line that does not really ask for the difference. In the test this let through 13 of the 80 checked
   tries that still failed. Read the quoted lines in the evidence.
 - **What no script touches is not seen.** "No unexplained difference" is not "correct".
 - **It compares behaviour, not decisions.** A wrong version that behaves the same, or a wrong report, passes.
