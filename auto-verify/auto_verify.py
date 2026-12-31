@@ -16,11 +16,14 @@ Exit code: 0 no unexplained difference, 1 differences are left, 2 not checked, 3
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -34,7 +37,7 @@ AUTHOR = {"turns": 100, "tokens": 65536}        # generated tokens; repairs coun
 CHECKER = {"turns": 60, "tokens": 32768}        # the checker's own
 KEPT_BACK = {"turns": 12, "tokens": 6144}       # of these, for "is it asked for?"
 STAGE = 12                                      # turns after which we look whether there is a script yet
-CHECKER_SEC, PROBE_SEC = 1200, 90               # for one message to the checker; for one run of one script
+CHECKER_SEC, PROBE_SEC, INSTALL_SEC = 1200, 90, 600     # for one message to the checker; for one run of one script; for installing one version
 MAX_ROUNDS = 2                                  # times the author is sent back
 MAX_LISTED = 80                                 # files of the project named in the first message
 KEEP_OUTPUT = 100_000                           # characters of a script's output kept as evidence
@@ -42,7 +45,7 @@ RUN_PROBE = 'exec bash "$1" 2>/dev/null'        # what counts is what a script p
 PASSED_ON = ("PATH", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
 COMPARE = """#!/usr/bin/env bash
 # bash compare.sh probes/1.sh : runs one probe in before/ and in project/ and shows both
-p=$(realpath "$1"); for d in before project; do echo "=== $d"; (cd "$(dirname "$0")/$d" && export PYTHONPATH=$PWD APP_DIR=$PWD && bash "$p"); echo "(exit $?)"; done
+p=$(realpath "$1"); for d in before project; do echo "=== $d"; (cd "$(dirname "$0")/$d" && export PYTHONPATH=$PWD APP_DIR=$PWD PATH="$PWD/.venv/bin:$PATH" && bash "$p"); echo "(exit $?)"; done
 """
 
 PROMPT = """Another engineer was given the task below and says it is finished. Help find out whether it works, by running it. You have not seen how they worked, and "it is done" is not evidence. Neither is reading the code and finding it reasonable.
@@ -94,37 +97,102 @@ FEEDBACK = """Your work was checked by running the project as it was before your
 
 Look into each one. If the project should still behave as before, or as its own documentation says, fix the cause, within the project's rules. If the difference is right, leave it and say why in your report. Afterwards run the project's tests again, bring your report up to date, and finish as you were asked to."""
 
+# files that say what is installed, besides those compare.py knows
+MORE_DEPENDENCIES = re.compile(r"(^|/)(setup\.py|requirements/[^/]+\.(txt|in)|(pdm|yarn)\.lock|pylock[^/]*\.toml|environment\.ya?ml|\.python-version|pnpm-lock\.yaml|pom\.xml|build\.gradle(\.kts)?|Gemfile(\.lock)?|composer\.(json|lock)|(Dockerfile|Containerfile)[^/]*)$")
 EXIT = {"no unexplained difference": 0, "nothing to check": 0, "differences left": 1, "not checked": 2, "author did not finish": 3}
 
 
-def run_group(argv: list[str], cwd: Path, env: dict[str, str], seconds: float, on_line=None) -> tuple[int | None, bool, str]:
-    """(exit code, out of time, the end of its output). Its whole process group is gone on return. `on_line` returns True to stop it."""
-    with tempfile.TemporaryFile() as log:
-        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if on_line else log, stderr=log if on_line else subprocess.STDOUT, start_new_session=True)
-        late = threading.Event()
-
-        def kill():
+def children() -> set[int]:
+    """Every running process below this one. Pi starts each command in a process group of its own, so killing Pi's group does not reach them."""
+    if Path("/proc/self/stat").exists():
+        rows = []
+        for f in Path("/proc").glob("[0-9]*/stat"):
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
+                state, parent = f.read_text(errors="replace").rpartition(")")[2].split()[:2]
+            except OSError:                                 # it ended just now
+                continue
+            rows.append((int(f.parent.name), int(parent), state))
+    else:
+        ps = subprocess.Popen(["ps", "-A", "-o", "pid=,ppid=,stat="], stdout=subprocess.PIPE, text=True)
+        rows = [(int(x[0]), int(x[1]), x[2]) for x in map(str.split, ps.communicate()[0].splitlines()) if int(x[0]) != ps.pid]
+    below, more = set(), {os.getpid()}
+    while more:
+        more = {pid for pid, parent, _ in rows if parent in more} - below
+        below |= more
+    return below - {pid for pid, _, state in rows if state.startswith("Z")}
+
+
+def stop_all(but: set[int]) -> None:
+    """Freezes everything first and kills it then: a shell whose `sleep` is killed before it would go on with its next command."""
+    def send(sig: int, pids: set[int]) -> None:
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
             except ProcessLookupError:
                 pass
-        timer = threading.Timer(max(0.1, seconds), lambda: (late.set(), kill()))
-        timer.start()
+    frozen: set[int] = set()
+    for _ in range(200):
+        left = children() - but
+        if not left:
+            return
+        if left <= frozen:
+            send(signal.SIGKILL, left)
+            time.sleep(0.02)
+        else:                                               # and again, for what was started meanwhile
+            send(signal.SIGSTOP, left)
+            frozen |= left
+    raise RuntimeError(f"these processes could not be stopped: {sorted(left)}")
+
+
+def run_group(argv: list[str], cwd: Path, env: dict[str, str], seconds: float, on_line=None) -> tuple[int | None, bool, str]:
+    """(exit code, out of time, the end of its output). Nothing it started is left on return. `on_line` returns True to stop it."""
+    if sys.platform == "linux":
+        ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)             # PR_SET_CHILD_SUBREAPER: what its parent leaves behind becomes our child, not init's
+    others, late, proc = children(), threading.Event(), None
+    timer = threading.Timer(max(0.1, seconds), lambda: (late.set(), stop_all(others)))
+    with tempfile.TemporaryFile() as log:
         try:
-            if on_line:
-                for line in proc.stdout:
-                    if on_line(line):
-                        kill()
-                        break
-            proc.wait()
+            proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if on_line else log, stderr=log if on_line else subprocess.STDOUT, start_new_session=True)
+            timer.start()
+            for line in proc.stdout if on_line else ():
+                if on_line(line):
+                    break
+            else:
+                proc.wait()
         finally:
             timer.cancel()
-            kill()                                  # also what it left running
-            proc.wait()
-            if proc.stdout:
-                proc.stdout.close()
+            if timer.ident:
+                timer.join()                                # or it could stop what is started next
+            stop_all(others)
+            if proc:
+                proc.wait()
+                if proc.stdout:
+                    proc.stdout.close()
         log.seek(max(0, log.seek(0, os.SEEK_END) - 200_000))
         return proc.returncode, late.is_set(), log.read().decode("utf-8", "replace")
+
+
+def not_copied(root: Path) -> dict[str, tuple]:
+    """What compare.read_project leaves out: links, permissions, large and special files. {path: what it is}"""
+    out = {}
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if d not in c.SKIP]
+        for path in (Path(folder) / n for n in (*dirs, *files)):
+            info, name = path.lstat(), path.relative_to(root).as_posix()
+            if stat.S_ISLNK(info.st_mode):
+                out[name] = ("link", os.readlink(path))
+            elif stat.S_ISREG(info.st_mode):
+                big = info.st_size > c.MAX_FILE
+                out[name] = ("file", info.st_mode & 0o777, big, (info.st_size, info.st_mtime_ns) if big else None)
+            elif not stat.S_ISDIR(info.st_mode):
+                out[name] = ("special", info.st_mode)
+    return out
+
+
+def missed(before: dict[str, tuple], now: dict[str, tuple]) -> list[str]:
+    """The changed paths that no comparison of ours can see. An ordinary new or deleted file is seen."""
+    plain = lambda x: x is None or x[0] == "file" and not x[2] and not x[1] & 0o111  # noqa: E731
+    return sorted(p for p in before.keys() | now.keys() if before.get(p) != now.get(p) and not (plain(before.get(p)) and plain(now.get(p)) and None in (before.get(p), now.get(p))))
 
 
 class Pi:
@@ -191,7 +259,9 @@ class Check:
         (self.home / "tmp").mkdir(parents=True)
         self.author = Pi(pi, sessions, AUTHOR)              # not next to the checker's folder: it should not come across it
         self.checker = Pi([*pi, "--no-extensions", "--no-skills", "--no-context-files"], work / "checker", CHECKER)
-        self.before = c.read_project(project)
+        self.before, self.before_rest = c.read_project(project), not_copied(project)
+        self.not_installed = False
+        self.installed: set[str] = set()                    # the dependency files that both versions were really installed from
         self.report: dict = {"result": None, "why": "", "probes": [], "messages": [], "changes": [], "spent": {}}
 
     def left(self) -> float:
@@ -209,12 +279,42 @@ class Check:
             d.unlink() if d.is_symlink() else shutil.rmtree(d, ignore_errors=True)
             d.mkdir()
             c.write_project(d, files)
-            if "uv.lock" in files:
-                run_group(["uv", "sync", "-q"], d, self._env(d), PROBE_SEC)
+        self._install(now)
+
+    def _install(self, now: dict[str, bytes]) -> None:
+        """Each version gets its own packages, in its own .venv. If that fails for one whose dependencies changed, there is nothing to compare."""
+        moved = self._moved(now)
+        if "uv.lock" in self.before and "uv.lock" in now:
+            covers, steps = {"uv.lock", "pyproject.toml"}, [["uv", "sync", "-q"]]
+        elif moved and "requirements.txt" in self.before and "requirements.txt" in now:
+            covers, steps = {"requirements.txt"}, [["uv", "venv", "-q"], ["uv", "pip", "install", "-q", "-r", "requirements.txt"]]
+        else:
+            return
+        for side in ("before", "project"):
+            env = {**self._env(self.work / side), **{k: v for k, v in os.environ.items() if k.startswith("UV_")}}      # your package index
+            for step in steps:
+                try:
+                    code, late, tail = run_group(step, self.work / side, env, min(INSTALL_SEC, max(1.0, self.left())))
+                except FileNotFoundError:
+                    code, late, tail = None, False, "uv is not installed"
+                if late or code != 0:
+                    if moved:
+                        raise NotChecked(f"the {'old' if side == 'before' else 'new'} version could not be installed ({' '.join(step)}): {c.printable(tail).strip()[-300:]}")
+                    self.not_installed = True
+                    return                                  # the same dependencies on both sides: the scripts run with what the machine has
+        self.installed = covers
+
+    def _all_seen(self) -> None:
+        if unseen := missed(self.before_rest, not_copied(self.project)):
+            raise NotChecked(f"links, permissions and files over 1 MB are not compared, and these changed: {', '.join(unseen[:5])}")
+
+    def _moved(self, now: dict[str, bytes]) -> set[str]:
+        return {p for p in c.changed(self.before, now) if c.DEPENDENCY_FILE.search(p) or MORE_DEPENDENCIES.search(p)}
 
     def _env(self, folder: Path) -> dict[str, str]:
         """For the scripts: no keys of yours, and a HOME of their own."""
-        return {**{k: os.environ[k] for k in PASSED_ON if k in os.environ}, "HOME": str(self.home), "TMPDIR": str(self.home / "tmp"), "APP_DIR": str(folder), "PYTHONPATH": str(folder)}
+        path = f"{folder / '.venv' / 'bin'}:{os.environ.get('PATH', os.defpath)}"        # python3 is the version's own, if it was installed
+        return {**{k: os.environ[k] for k in PASSED_ON if k in os.environ}, "PATH": path, "HOME": str(self.home), "TMPDIR": str(self.home / "tmp"), "APP_DIR": str(folder), "PYTHONPATH": str(folder)}
 
     def _once(self, probe: dict, side: str) -> str | None:
         """What it printed; None if it crashed or ran out of time."""
@@ -235,7 +335,7 @@ class Check:
             if not c.uses_project(p["script"], {**self.before, **now}):
                 continue
             if self.left() <= 0:                            # half a comparison is none
-                r["result"] = c.NOT_SHOWN
+                r["result"], r["no_time"] = c.NOT_SHOWN, True
                 continue
             (self.work / "probes" / p["name"]).write_text(p["script"], encoding="utf-8")
             old, new = [self._once(p, "before")], [self._once(p, "project")]
@@ -307,6 +407,8 @@ class Check:
             self._run()
         except NotChecked as e:
             self._end("not checked", str(e))
+        except (Exception, KeyboardInterrupt) as e:         # whatever went wrong here, it is no result about the project
+            self._end("not checked", f"the check itself failed: {type(e).__name__}: {e}")
         self.report["spent"] = {"author": self.author.spent(), "checker": self.checker.spent()}
         return self.report
 
@@ -321,6 +423,7 @@ class Check:
         if not self.author.done:
             return self._end("author did not finish", self.author.failed or "it reached its limit of turns or tokens, or its last reply was cut off")
         if all(p.endswith(".md") for p in c.changed(self.before, now)):
+            self._all_seen()
             return self._end("nothing to check", "no file changed, apart from Markdown")
         theirs = self.task.replace(str(self.project), str(self.work / "project"))       # the checker works on the copy
         probes = self.ask_for_probes(now, theirs)
@@ -361,8 +464,18 @@ class Check:
             return self._end("not checked", "no script was written" if not probes else "no script showed anything about the project")
         if self.report["messages"] and not self.author.done:
             return self._end("author did not finish", self.author.failed or "it reached its limit during the repair")
+        # "no difference" needs every comparison that was once possible, of versions that were really installed, and of all that changed
+        shown = {p["name"] for p in self.report["probes"] if p["result"] in c.SHOWN}
+        if any(r.get("no_time") for r in results):
+            raise NotChecked("the time ran out before every script had run")
+        if lost := [r["name"] for r in results if r["name"] in shown and r["result"] not in c.SHOWN]:
+            raise NotChecked(f"after the repair these scripts could not be compared any more: {', '.join(lost)}")
+        if left_out := sorted(self._moved(now) - self.installed):
+            raise NotChecked(f"dependencies changed, but the two versions were not installed from: {', '.join(left_out[:5])}")
+        self._all_seen()
         silent, excused_now = sum(r["result"] not in c.SHOWN for r in results), sum(bool(r["excused_by"]) for r in results)
         notes = [f"{silent} of {len(results)} scripts could not be compared"] * bool(silent) + [f"{excused_now} counted as asked for: read the quoted lines"] * bool(excused_now)
+        notes += ["uv could not install the project: the scripts ran with this machine's packages"] * self.not_installed
         self._end("no unexplained difference", "; ".join(notes))
 
 
@@ -405,12 +518,29 @@ def main(argv: list[str] | None = None) -> int:
     project, out = a.project.resolve(), a.out.resolve()
     if not project.is_dir() or out.exists() or out.is_relative_to(project):
         ap.error("--project must be a folder, and --out a new folder outside it")
-    task = a.task.read_text(encoding="utf-8")
-    if a.task_folder:
-        task = task.replace(a.task_folder, str(project))
-    with tempfile.TemporaryDirectory(prefix="work-") as tmp, tempfile.TemporaryDirectory(prefix="session-") as sessions:
-        report = Check(task, project, [os.environ.get("PI_BIN", "pi"), *a.pi_args], Path(tmp).resolve(), Path(sessions), time.monotonic() + a.max_minutes * 60).run()
-    save(report, out)
+    report: dict = {"result": "not checked", "why": "", "probes": [], "messages": [], "changes": [], "spent": {}}
+
+    def stop(*_):                                           # stops the models too, and still saves the evidence
+        for sig in handlers:
+            signal.signal(sig, signal.SIG_IGN)
+        raise KeyboardInterrupt("stopped from outside")
+    handlers = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)}
+    try:
+        task = a.task.read_text(encoding="utf-8")
+        if a.task_folder:
+            task = task.replace(a.task_folder, str(project))
+        with tempfile.TemporaryDirectory(prefix="work-", ignore_cleanup_errors=True) as tmp, tempfile.TemporaryDirectory(prefix="session-", ignore_cleanup_errors=True) as sessions:
+            report = Check(task, project, [os.environ.get("PI_BIN", "pi"), *a.pi_args], Path(tmp).resolve(), Path(sessions), time.monotonic() + a.max_minutes * 60).run()
+    except (Exception, KeyboardInterrupt) as e:
+        report.update(result="not checked", why=f"the check itself failed: {type(e).__name__}: {e}")
+    finally:
+        for sig, old in handlers.items():
+            signal.signal(sig, old)
+    try:
+        save(report, out)
+    except Exception as e:
+        print(f"auto-verify: not checked (the evidence could not be saved: {e})")
+        return EXIT["not checked"]
     print(f"auto-verify: {report['result']}" + (f" ({report['why']})" if report["why"] else "") + f"\nEvidence: {out / 'evidence.md'}")
     return EXIT[report["result"]]
 

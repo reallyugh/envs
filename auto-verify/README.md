@@ -1,7 +1,8 @@
 # Auto-verify: run the project before and after, and let a program compare
 
 A wrapper around the [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) coding agent, for changes to code you already run:
-dependency updates, fixes to scripts, small repairs. It needs Python 3.12 and stock Pi 1.5.2, nothing else.
+dependency updates, fixes to scripts, small repairs. It needs Python 3.12 and stock Pi 1.5.2, and
+[uv](https://docs.astral.sh/uv/) to check dependency updates.
 
 ## The problem
 
@@ -55,6 +56,15 @@ turned 111 from wrong to right and none from right to wrong.
 harness, with separate file permissions for each part, a filter on the model's commands and a time limit on each of them. This version runs stock Pi directly, and has only been
 run with scripted replies so far.
 
+**Later fixes, and what they mean for these numbers.** A review of this folder found faults, now fixed. Two of them were in the measured program as well:
+
+- It ignored a failed `uv sync`. In such a try the scripts could show nothing, or show a difference that was not real.
+- It could leave commands running that a model had started. Our grader stopped those that were still working in the project's folder before it tested the work.
+
+"Solved" was decided by hidden tests, never by the verdict of auto-verify, and the same way for both rows. So a false "no difference" could not turn a failed
+try into a solved one. These faults can have changed how much the check helped, and the counts under "What it missed". We have not counted how often they
+happened.
+
 **What it costs.** Per try, on average:
 
 | | Stock Pi | With auto-verify |
@@ -88,7 +98,8 @@ already right. None of those ended up wrong.
 ## Try it on your project
 
 > **Warning:** both models run shell commands on your machine, as you, and the scripts they write are run too. Use a throwaway VM or container and a
-> copy of the project. The scripts get no API keys from your environment, but nothing stops them from reading your files.
+> copy of the project. **Both models' own shells see your whole environment, API keys included,** also when the second model tries out its scripts. Only when this
+program runs the scripts itself are your variables left out, and even then nothing stops them from reading your files.
 
 ```bash
 python3 auto-verify/auto_verify.py --task task.md --project ./my-copy --out ./evidence -- --provider NAME --model ID
@@ -100,7 +111,7 @@ The task file is plain text, and the first model works in `--project`. For the t
 |---|---|
 | 0 | No unexplained difference, or nothing to check because only Markdown changed |
 | 1 | Differences are left. The first model may have explained them |
-| 2 | **Not checked:** no script showed anything, or the check itself failed |
+| 2 | **Not checked:** no script showed anything, part of the change could not be compared, or the check itself failed or was stopped |
 | 3 | The first model did not finish |
 
 `evidence/evidence.md` holds every script, its command, the old and the new output, and what became of it. `sent-back-1.txt` is what the first model was told.
@@ -112,13 +123,18 @@ Outputs can contain your data: look before you share them.
 - Ten scripts, 90 seconds per run. The whole run stops sending messages after 60 minutes (`--max-minutes`).
 - A script that crashes or hangs in both versions, or prints something else each time, is reported as **not checked**, never as passed. One that worked before
   and crashes or hangs now is a finding.
-- Files over 1 MB, links, file permissions and installed packages are not copied. A project with a `uv.lock` is installed with `uv`; any other has to run with
-  what is on the machine.
+- **Dependency updates** are compared only if both versions can be installed with `uv`, each in its own `.venv`: from `uv.lock`, or else from a `requirements.txt`
+  in the project's main folder. If any other dependency file changed (`package.json`, `requirements-dev.txt`, a `pyproject.toml` without a lock, a Dockerfile),
+  or if installing fails, the result is **not checked** unless a difference was found. Without a dependency change, other projects run with what is on the machine.
+- Files over 1 MB, links and file permissions are not copied. If one of them changed, the result is **not checked** as well.
+- If the time runs out before every script has run, or a script no longer gives a usable result after the repair, the result is **not checked**.
+- At the end, at the time limit and on Ctrl-C or SIGTERM, every command the models started is stopped. `kill -9` on this program cannot be caught. On macOS a
+  command that a model put in the background can survive; we have only tested Linux.
 - Version numbers of moved packages are ignored in the comparison. This reads `uv.lock` only.
 
 ## Tests
 
-No model and no key. With the real Pi, about a minute:
+No model and no key. With the real Pi and uv, about two minutes:
 
 ```bash
 python3 -m pytest -q auto-verify/tests

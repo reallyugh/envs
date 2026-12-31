@@ -1,7 +1,7 @@
 """No model is needed:  python3 -m pytest -q auto-verify/tests
 
 The first part tests the comparison alone. The second runs the real Pi against a scripted stand-in for the model (example/scripted_model.py). It is skipped when
-`pi` (or PI_BIN) is not there, unless AUTO_VERIFY_NEEDS_PI=1, as in CI: then it fails.
+`pi` (or PI_BIN) or uv is not there, unless AUTO_VERIFY_NEEDS_PI=1, as in CI: then it fails.
 """
 import json
 import os
@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ sys.path[:0] = [str(HERE), str(HERE / "example")]
 import auto_verify as av  # noqa: E402
 import compare as c  # noqa: E402
 import demo  # noqa: E402
+from scripted_model import ScriptedModel  # noqa: E402
 
 needs_pi = pytest.mark.skipif(not shutil.which(os.environ.get("PI_BIN", "pi")) and os.environ.get("AUTO_VERIFY_NEEDS_PI") != "1", reason="Pi is not installed")
 
@@ -223,6 +225,155 @@ def test_a_second_model_that_touches_the_real_project_stops_the_check(tmp_path):
 def test_no_change_is_nothing_to_check(tmp_path):
     code, model = demo.run(lambda *_: ("say", "Done."), checks(demo.HIGHEST), tmp_path)
     assert code == 0 and evidence(tmp_path)["result"] == "nothing to check" and model.requests["checker"] == 0
+
+
+# ---------------------------------------------------------------------------- "not checked" is never "no difference", and nothing goes on
+CALC = {"calc.py": "def double(x):\n    return x * 2\n"}
+DOUBLE = "# about: double\npython3 -c 'import calc; print(calc.double(4))'\n"
+WRONG = "sed -i 's/x \\* 2/x * 3/' calc.py"
+needs_uv = pytest.mark.skipif(not shutil.which("uv") and os.environ.get("AUTO_VERIFY_NEEDS_PI") != "1", reason="uv is not installed")
+
+
+def commands(*each):
+    """An author that runs one command for each message it gets."""
+    return lambda message, text, replies: ("say", "Done.") if replies else ("run", each[min(message, len(each)) - 1])
+
+
+def run_cli(folder: Path, files: dict, author, checker, *options, env=None, stop_after=None):
+    """The real command line on a small project: (exit code, evidence)."""
+    for name, text in files.items():
+        (folder / "project" / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / "project" / name).write_text(text)
+    (folder / "task.md").write_text("Change the project as described.")
+    with ScriptedModel(author, checker) as model:
+        args = model.configure_pi(folder / "home")
+        proc = subprocess.Popen([sys.executable, "-B", str(HERE / "auto_verify.py"), "--task", str(folder / "task.md"), "--project", str(folder / "project"), "--out", str(folder / "evidence"), *options, "--", *args],
+                                env={**os.environ, "HOME": str(folder / "home"), "PI_OFFLINE": "1", "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
+        if stop_after:
+            while not stop_after():
+                assert proc.poll() is None
+                time.sleep(0.05)
+            proc.terminate()
+        code = proc.wait(120)
+    return code, evidence(folder) if (folder / "evidence").exists() else None
+
+
+@needs_pi
+def test_a_finding_that_can_no_longer_be_compared_is_not_checked(tmp_path):
+    flaky = "sed -i 's/return x \\* 3/import os; return os.getpid()/' calc.py"
+    code, report = run_cli(tmp_path, CALC, commands(WRONG, flaky), checks(DOUBLE, "# about: name\npython3 -c 'import calc; print(calc.__name__)'\n"))
+    assert results(report) == [c.DIFFERENT, c.SAME] and results(report, 2) == [c.NOT_SHOWN, c.SAME]
+    assert code == 2 and report["result"] == "not checked" and "1.sh" in report["why"]
+
+
+@needs_pi
+def test_a_script_the_time_did_not_reach_is_not_checked(tmp_path, monkeypatch):
+    real = av.Check._once
+
+    def once(self, probe, side):                            # the time runs out while the first script runs
+        self.deadline = 0
+        return real(self, probe, side)
+    monkeypatch.setattr(av.Check, "_once", once)
+    code, _ = demo.run(FIX_ONLY, checks(demo.HIGHEST, demo.ORDER), tmp_path)
+    assert results(evidence(tmp_path)) == [c.SAME, c.NOT_SHOWN] and code == 2 and "time ran out" in evidence(tmp_path)["why"]
+
+
+def test_without_pi_it_is_not_checked_and_says_so(tmp_path):
+    code, report = run_cli(tmp_path, CALC, commands("true"), checks(DOUBLE), env={"PI_BIN": "/nonexistent/pi"})
+    assert code == 2 and report["result"] == "not checked" and "/nonexistent/pi" in report["why"]
+
+
+def test_any_crash_of_the_check_is_not_checked_with_evidence(tmp_path, monkeypatch):
+    def crash(*_):
+        raise ZeroDivisionError("a bug of ours")
+    (tmp_path / "p").mkdir()
+    (tmp_path / "t").write_text("x")
+    for i, where in enumerate(("_run", "__init__")):
+        with monkeypatch.context() as m:
+            m.setattr(av.Check, where, crash)
+            assert av.main(["--task", str(tmp_path / "t"), "--project", str(tmp_path / "p"), "--out", str(tmp_path / str(i))]) == 2
+        assert "a bug of ours" in json.loads((tmp_path / str(i) / "evidence.json").read_text())["why"]
+
+
+def wheel(folder: Path, version: str, sign: str) -> None:
+    folder.mkdir(exist_ok=True)
+    with zipfile.ZipFile(folder / f"demolib-{version}-py3-none-any.whl", "w") as z:
+        info = f"demolib-{version}.dist-info"
+        z.writestr("demolib.py", f"def money(x):\n    return '{sign}' + str(x)\n")
+        z.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\nName: demolib\nVersion: {version}\n")
+        z.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        z.writestr(f"{info}/RECORD", f"demolib.py,,\n{info}/METADATA,,\n{info}/WHEEL,,\n{info}/RECORD,,\n")
+
+
+BILL = {"bill.py": "import demolib\ndef total(x):\n    return demolib.money(x)\n"}
+TOTAL = "# about: total\npython3 -c 'import bill; print(bill.total(3))'\n"
+
+
+@needs_pi
+@needs_uv
+@pytest.mark.parametrize("kind", ["requirements.txt", "uv.lock"])
+def test_an_update_is_compared_with_both_versions_really_installed(tmp_path, kind):
+    wheel(tmp_path / "wheels", "1.0", "$")
+    wheel(tmp_path / "wheels", "2.0", "USD ")
+    if kind == "uv.lock":
+        files = {**BILL, "pyproject.toml": f'[project]\nname = "bill"\nversion = "1"\nrequires-python = ">=3.12"\ndependencies = ["demolib==1.0"]\n[tool.uv]\nno-index = true\nfind-links = ["{tmp_path}/wheels"]\n'}
+        (tmp_path / "lock").mkdir()
+        (tmp_path / "lock" / "pyproject.toml").write_text(files["pyproject.toml"])
+        subprocess.run(["uv", "lock", "-q"], cwd=tmp_path / "lock", check=True)
+        files["uv.lock"] = (tmp_path / "lock" / "uv.lock").read_text()
+        update = "sed -i s/==1.0/==2.0/ pyproject.toml && uv lock -q"
+    else:
+        files, update = {**BILL, kind: f"--no-index\n--find-links {tmp_path}/wheels\ndemolib==1.0\n"}, "sed -i s/==1.0/==2.0/ requirements.txt"
+    code, report = run_cli(tmp_path, files, commands(update, "true"), checks(TOTAL))
+    assert code == 1 and results(report) == [c.DIFFERENT] and (report["probes"][0]["before"], report["probes"][0]["now"]) == ("$3", "USD 3")
+
+
+@needs_pi
+@needs_uv
+@pytest.mark.parametrize("files, change", [
+    ({"requirements.txt": "--no-index\ndemolib==1.0\n"}, "sed -i s/1.0/2.0/ requirements.txt"),                       # cannot be installed
+    ({"uv.lock": "not a lock file\n", "pyproject.toml": "[project]\nname = 'x'\n"}, "echo '# x' >> uv.lock"),          # `uv sync` fails
+    ({"package.json": '{"dependencies": {"a": "1"}}'}, "sed -i s/1/2/ package.json"),                                  # we install none of these
+    ({"requirements-dev.txt": "a==1\n", "requirements.txt": ""}, "sed -i s/1/2/ requirements-dev.txt"),
+    ({"pyproject.toml": "[project]\nname = 'x'\n"}, "echo 'dependencies = [\"a\"]' >> pyproject.toml"),
+])
+def test_an_update_that_was_not_installed_is_not_checked(tmp_path, files, change):
+    code, report = run_cli(tmp_path, {**CALC, **files}, commands(change), checks(DOUBLE))
+    assert code == 2 and "install" in report["why"]
+
+
+@needs_pi
+def test_an_update_without_uv_is_not_checked(tmp_path):
+    (tmp_path / "bin").mkdir()
+    for name in ("pi", "node", "bash", "python3", "sed", "cat", "realpath", "dirname", "env"):
+        (tmp_path / "bin" / name).symlink_to(shutil.which(os.environ.get("PI_BIN", "pi") if name == "pi" else name))
+    code, report = run_cli(tmp_path, {**CALC, "uv.lock": "version = 1\n"}, commands("echo '# x' >> uv.lock"), checks(DOUBLE), env={"PATH": str(tmp_path / "bin")})
+    assert code == 2 and "uv is not installed" in report["why"]
+
+
+def test_a_shell_is_stopped_before_it_goes_on_with_its_next_command(tmp_path):
+    for i in range(25):
+        av.run_group(["bash", "-c", f"setsid bash -c 'sleep 60; touch {tmp_path}/{i}' & sleep 0.05"], tmp_path, dict(os.environ), 30)
+    assert not list(tmp_path.iterdir())
+
+
+@needs_pi
+@pytest.mark.parametrize("how", ["time limit", "SIGTERM", "left in the background"])
+def test_nothing_goes_on_after_the_end(tmp_path, how):
+    late = f"touch {tmp_path}/started; sleep 6; echo '# late' >> calc.py"
+    command = f"setsid nohup bash -c \"{late}\" >/dev/null 2>&1 & sleep 1" if how == "left in the background" else late
+    code, report = run_cli(tmp_path, CALC, commands(command), checks(DOUBLE), *(["--max-minutes", "0.07"] if how == "time limit" else []),
+                           stop_after=(tmp_path / "started").exists if how == "SIGTERM" else None)
+    assert (tmp_path / "started").exists() and code == {"time limit": 3, "SIGTERM": 2, "left in the background": 0}[how] and report
+    time.sleep(7)
+    assert (tmp_path / "project" / "calc.py").read_text() == CALC["calc.py"]
+
+
+@needs_pi
+@pytest.mark.parametrize("change", ["chmod +x calc.py", "ln -s /etc/hostname link", "head -c 2000000 /dev/zero > big.sql", "chmod +x calc.py; echo '# x' >> calc.py"])
+def test_a_change_we_cannot_see_is_not_checked(tmp_path, change):
+    code, report = run_cli(tmp_path, CALC, commands(change), checks(DOUBLE))
+    assert code == 2 and "not compared" in report["why"]
 
 
 def test_the_messages_are_general():
