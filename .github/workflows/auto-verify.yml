@@ -1,0 +1,37 @@
+name: auto-verify
+
+# No model, no secrets, no paid service: the real Pi against a scripted stand-in for the model.
+on:
+  pull_request:
+    paths: ["auto-verify/**", "envs/tasks/swe/repo_semver.prerelease-order/**", ".github/workflows/auto-verify.yml"]
+  push:
+    branches: [main]
+    paths: ["auto-verify/**", "envs/tasks/swe/repo_semver.prerelease-order/**", ".github/workflows/auto-verify.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm install -g @earendil-works/pi-coding-agent@1.5.2
+      - run: python -m pip install "pytest>=8.0" "uv==0.11.32"
+      - name: Tests (a missing Pi or uv fails them)
+        env:
+          AUTO_VERIFY_NEEDS_PI: "1"
+        run: python -m pytest -q auto-verify/tests
+      - name: The example, with its evidence in the job summary
+        run: |
+          python auto-verify/example/demo.py "$RUNNER_TEMP/demo"
+          cat "$RUNNER_TEMP/demo/evidence/evidence.md" >> "$GITHUB_STEP_SUMMARY"
