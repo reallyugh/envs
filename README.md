@@ -9,6 +9,8 @@ An agent fixes the YAML file, never applies it, and reports success. The cluster
 [`finish-check/`](finish-check/README.md) is a 26-line extension for the [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 coding agent. The first time the model says it is done, it is asked once to look at the live cluster and fix what is missing.
 
+[Watch the 90-second illustrated replay](finish-check/replay.svg) · [Read the steps](finish-check/README.md#before-and-after)
+
 Tries solved on four Kubernetes practice tasks, 12 tries each, graded by code on a real cluster:
 
 | Model (stock, not fine-tuned) | Without the check | With the check |
