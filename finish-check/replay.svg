@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" font-family="Arial, sans-serif">
+<title>Finish check • 90-second illustrated replay</title>
+<desc>Editing YAML leaves the service at 10M. After a reminder the agent applies the file, restarts and verifies 50M.</desc>
+<style>@media (prefers-reduced-motion: reduce){.scene{display:none}#summary{visibility:visible!important}}</style>
+<rect width="1280" height="720" fill="#0b1525"/>
+<text x="64" y="71" font-size="27" font-weight="700" fill="#63ead1">envs   /   Kubernetes</text>
+<text x="785" y="71" font-size="23" font-weight="700" fill="#bbcae1">ILLUSTRATED REPLAY    /    01:30</text>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="0s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">01    /    INCIDENT</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">Uploads fail above 10 MB</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">The service reads its upload limit from a ConfigMap.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">The task is to raise the limit to 50 MB.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#324863"/><rect x="322" y="621" width="118" height="6" fill="#324863"/><rect x="451" y="621" width="118" height="6" fill="#324863"/><rect x="580" y="621" width="118" height="6" fill="#324863"/><rect x="709" y="621" width="118" height="6" fill="#324863"/><rect x="838" y="621" width="118" height="6" fill="#324863"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="10s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">02    /    STOCK PI</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">The agent edits the file</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">It changes the limit to 50M, then reads the YAML back.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">The local file looks right. The agent reports success.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#324863"/><rect x="451" y="621" width="118" height="6" fill="#324863"/><rect x="580" y="621" width="118" height="6" fill="#324863"/><rect x="709" y="621" width="118" height="6" fill="#324863"/><rect x="838" y="621" width="118" height="6" fill="#324863"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="20s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">03    /    STOCK PI</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">The service still rejects uploads</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">The agent never applied the file to the cluster.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">The live ConfigMap still says 10M. The repair fails.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#324863"/><rect x="580" y="621" width="118" height="6" fill="#324863"/><rect x="709" y="621" width="118" height="6" fill="#324863"/><rect x="838" y="621" width="118" height="6" fill="#324863"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="30s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">04    /    PI + FINISH CHECK</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">Try again with one reminder</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">After the agent edits the file and says it’s done, Pi asks</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">it to check the live cluster and fix anything missing.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#63ead1"/><rect x="580" y="621" width="118" height="6" fill="#324863"/><rect x="709" y="621" width="118" height="6" fill="#324863"/><rect x="838" y="621" width="118" height="6" fill="#324863"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="40s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">05    /    PI + FINISH CHECK</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">A restart changes nothing</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">The agent checks the service, then restarts the Deployment.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">The service loads the same 10M limit again.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">10M</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#63ead1"/><rect x="580" y="621" width="118" height="6" fill="#63ead1"/><rect x="709" y="621" width="118" height="6" fill="#324863"/><rect x="838" y="621" width="118" height="6" fill="#324863"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="50s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">06    /    PI + FINISH CHECK</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">The agent finds the mismatch</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">It reads the live ConfigMap and sees 10M instead of 50M.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">Now it applies the edited manifest to the cluster.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">Pending</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#63ead1"/><rect x="580" y="621" width="118" height="6" fill="#63ead1"/><rect x="709" y="621" width="118" height="6" fill="#63ead1"/><rect x="838" y="621" width="118" height="6" fill="#324863"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="60s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">07    /    PI + FINISH CHECK</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">The service confirms 50M</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">The agent restarts the Deployment again and checks the service.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">This time the running service reports the requested limit.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Local YAML</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Live ConfigMap</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Service limit</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#63ead1">50M</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#63ead1"/><rect x="580" y="621" width="118" height="6" fill="#63ead1"/><rect x="709" y="621" width="118" height="6" fill="#63ead1"/><rect x="838" y="621" width="118" height="6" fill="#63ead1"/><rect x="967" y="621" width="118" height="6" fill="#324863"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g class="scene" visibility="hidden"><set attributeName="visibility" to="visible" begin="70s" dur="10s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">08    /    RESULTS   /   QWEN3.5-9B</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">How often did the repair work?</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">A live cluster check scored 12 attempts on each of four tasks.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">The reminder alone ran no commands. The agent did the work.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Stock Pi</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#ffbd80">15 / 48</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">With reminder</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#63ead1">47 / 48</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Model turns</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">2.0×</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#63ead1"/><rect x="580" y="621" width="118" height="6" fill="#63ead1"/><rect x="709" y="621" width="118" height="6" fill="#63ead1"/><rect x="838" y="621" width="118" height="6" fill="#63ead1"/><rect x="967" y="621" width="118" height="6" fill="#63ead1"/><rect x="1096" y="621" width="118" height="6" fill="#324863"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+<g id="summary">
+<set attributeName="visibility" to="hidden" begin="0s" dur="80s"/>
+<text x="64" y="155" font-size="24" font-weight="700" fill="#63ead1">09    /    LIMITS   /   QWEN3.5-9B</text>
+<text x="64" y="234" font-size="51" font-weight="700" fill="white">Four practice tasks, repeated</text>
+<text x="64" y="302" font-size="32" font-weight="400" fill="#f1f6ff">The reminder targeted a known failure and doubled model turns.</text>
+<text x="64" y="350" font-size="32" font-weight="400" fill="#f1f6ff">Whether it helps on unseen tasks remains an open question.</text>
+<rect x="64" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="90" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Stock Pi</text>
+<text x="90" y="535" font-size="55" font-weight="700" fill="#ffbd80">15 / 48</text>
+<rect x="454" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="480" y="457" font-size="28" font-weight="400" fill="#c3d2e6">With reminder</text>
+<text x="480" y="535" font-size="55" font-weight="700" fill="#63ead1">47 / 48</text>
+<rect x="844" y="410" width="370" height="157" rx="16" fill="#182940"/>
+<text x="870" y="457" font-size="28" font-weight="400" fill="#c3d2e6">Model turns</text>
+<text x="870" y="535" font-size="55" font-weight="700" fill="#ffbd80">2.0×</text>
+<rect x="64" y="621" width="118" height="6" fill="#63ead1"/><rect x="193" y="621" width="118" height="6" fill="#63ead1"/><rect x="322" y="621" width="118" height="6" fill="#63ead1"/><rect x="451" y="621" width="118" height="6" fill="#63ead1"/><rect x="580" y="621" width="118" height="6" fill="#63ead1"/><rect x="709" y="621" width="118" height="6" fill="#63ead1"/><rect x="838" y="621" width="118" height="6" fill="#63ead1"/><rect x="967" y="621" width="118" height="6" fill="#63ead1"/><rect x="1096" y="621" width="118" height="6" fill="#63ead1"/><text x="64" y="678" font-size="24" font-weight="400" fill="#bbcae1">github.com/reallyugh/envs</text>
+<text x="927" y="678" font-size="22" font-weight="400" fill="#bbcae1">Pi 1.5.2   /   Qwen3.5-9B</text>
+</g>
+</svg>
