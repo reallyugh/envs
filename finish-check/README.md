@@ -19,6 +19,10 @@ The extension runs no commands and changes nothing itself. The message is the sa
 
 ## Before and after
 
+Illustrated replay of the example below (90 seconds). The final two frames summarize all four practice tasks.
+
+![The file changes to 50M while the service stays at 10M. Applying the ConfigMap and restarting brings the service to 50M.](replay.svg)
+
 The task in [`try/`](try/instruction.md): uploads over 10 MB are refused, and the limit comes from a ConfigMap. One try each with Qwen3.5-9B, shortened.
 
 **Stock Pi**
