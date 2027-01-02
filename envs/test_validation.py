@@ -50,7 +50,7 @@ class ValidationTests(unittest.TestCase):
                 result = runner.validate(task, "kind")
                 self.assertEqual(result["ok"], expected, result)
                 if expected:
-                    self.assertTrue(result["wrong_fails"])
+                    self.assertEqual(result["fixes"], {"wrong.sh": "rejected"})
                     self.assertEqual(opened.call_count, 3)
                 else:
                     self.assertTrue(result["error"])
