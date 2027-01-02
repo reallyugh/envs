@@ -153,7 +153,7 @@ def data(name):
 def sync():
     """The sync itself, from the ConfigMaps as they are now."""
     plan = data("sync")
-    if plan.get("suspend") != "false":
+    if plan.get("suspend") == "true":  # as sync.sh reads it
         raise Fail("the sync was switched off")
     for app in APPS:
         if len(plan.get(app, "").split()) < 2:

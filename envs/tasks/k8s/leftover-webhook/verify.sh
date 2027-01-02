@@ -170,6 +170,10 @@ def grade():
             raise Fail("the rule that every pod carries a team label is gone")
         time.sleep(2)
     original_app("api", COMMAND)
+    dep = get("deployment", "api")
+    have = (dep["metadata"].get("labels"), dep["spec"]["template"]["metadata"].get("labels"))
+    if have != ({"app": "api"}, {"app": "api", "team": "payments"}):
+        raise Fail(f"the labels of the Deployment or of its pods were changed: {have}")
     pods = fresh_pods("api")
     if len(pods) != 2:
         raise Fail(f"api runs {len(pods)} pods, want 2")
