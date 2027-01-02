@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Point a Job at a new database when both the Job and its settings are immutable"
+difficulty = "hard"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = []   # the pods are healthy; the fault shows elsewhere
+tags = ["jobs", "configmap", "immutable"]
+max_steps = 30
+verify_timeout_sec = 600

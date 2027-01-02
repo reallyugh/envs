@@ -42,7 +42,8 @@ def test_all_seed_tasks_load_with_required_files():
             for f in ("setup.sh", "verify.sh", "solution.sh"):
                 assert subprocess.run(["bash", "-n", str(t.path / f)]).returncode == 0, (t.id, f)
         if t.family == "k8s":
-            assert t.expected_signals, t.id
+            # Empty only where the file says why, e.g. when the pods are healthy and only their answer is wrong.
+            assert t.expected_signals or "expected_signals = []   # " in (t.path / "task.toml").read_text(), t.id
             assert "$NS" in t.instruction
 
 

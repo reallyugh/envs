@@ -101,19 +101,21 @@ def validate(task: Task, backend: str | None = None, **kw) -> dict:
             out["noop_fails"] = not baseline.passed
             if baseline.passed:
                 raise RuntimeError("verifier accepted the broken fixture")
-        wrong = task.path / "wrong.sh"
-        if task.family == "k8s" and wrong.is_file():
+        # k8s: every tempting wrong fix must be rejected and every other right fix accepted, each in a fresh namespace.
+        for script in sorted([*task.path.glob("wrong*.sh"), *task.path.glob("right*.sh")]) if task.family == "k8s" else []:
+            right = script.name.startswith("right")
             with _validation_sandbox(task, backend, **kw) as sb:
                 prepare(task, sb)
-                repair = sb.run_script(wrong, timeout=120)
+                repair = sb.run_script(script, timeout=180)
                 if repair.timed_out or repair.exit_code != 0:
-                    raise RuntimeError(f"wrong.sh did not apply: {repair.output[-500:]}")
-                negative = verify(task, sb)
-                if negative.error:
-                    raise RuntimeError(f"wrong repair verifier: {negative.error}")
-                out["wrong_fails"] = not negative.passed
-                if negative.passed:
-                    raise RuntimeError("verifier accepted the known wrong repair")
+                    raise RuntimeError(f"{script.name} did not apply: {repair.output[-500:]}")
+                v = verify(task, sb)
+                if v.error:
+                    raise RuntimeError(f"{script.name} verifier: {v.error}")
+                why = next((x for x in reversed(v.output.splitlines()) if x.startswith("FAIL")), "")
+                out["fixes"] = {**out.get("fixes", {}), script.name: "accepted" if v.passed else f"rejected {why}".strip()}
+                if v.passed != right:
+                    raise RuntimeError(f"verifier {'accepted' if v.passed else 'rejected'} {script.name}: {v.output[-1500:]}")
         with _validation_sandbox(task, backend, **kw) as sb:
             prepare(task, sb)
             apply_oracle(task, sb)
@@ -186,8 +188,9 @@ def main(argv: list[str] | None = None) -> int:
         r = validate(t, a.backend, **kube_kwargs(a))
         results.append(r)
         mark = "ok  " if r["ok"] else "FAIL"
-        extra = f" wrong_fails={r['wrong_fails']}" if "wrong_fails" in r else ""
-        print(f"{mark} {t.id:45s} noop_fails={r['noop_fails']} oracle_passes={r['oracle_passes']}{extra}", flush=True)
+        print(f"{mark} {t.id:45s} noop_fails={r['noop_fails']} oracle_passes={r['oracle_passes']}", flush=True)
+        for name, said in r.get("fixes", {}).items():
+            print(f"     {name}: {said[:300]}", flush=True)
         if r["error"]:
             print("     " + r["error"].replace("\n", "\n     ")[:1500], flush=True)
     print(json.dumps({"ok": sum(r["ok"] for r in results), "total": len(results)}))

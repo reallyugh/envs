@@ -3,7 +3,7 @@
 Status: prototype. 10 tasks in 3 shapes under `envs/tasks/k8s_offline/`, every one gated (reference fix 1.0, no change 0.0,
 every adversarial patch 0.0). No cluster, no network at verification time, CPU only, deterministic.
 
-This is a different family from `envs/tasks/k8s/` (six live-cluster debugging tasks that need Colima, kind or k3s and the
+This is a different family from `envs/tasks/k8s/` (15 live-cluster repair tasks that need Colima, kind or k3s and the
 `kmon` monitor). Those need a cluster; these do not.
 
 ## What is in the pool

@@ -20,6 +20,35 @@ Tries solved on four Kubernetes practice tasks, 12 tries each, graded by code on
 A repeat on tasks it was not tuned on is still to be done.
 [Full numbers and limits](finish-check/README.md#what-we-measured) · [Try it on kind](finish-check/README.md#try-it-on-kind)
 
+## Six broken clusters to try
+
+Each task starts with something broken in a real cluster. You or an agent repair it, then a script checks the cluster itself. What the
+agent says does not count.
+
+| Task | What is broken | The tempting wrong fix |
+|---|---|---|
+| `merged-not-deployed` | The file has the new price list, the cluster still serves last year's. | Restart the pods. They come back with the old version. |
+| `config-not-picked-up` | An upload limit must go up, and running pods read it only when they start. | Change the setting and stop there. |
+| `leftover-webhook` | A removed add-on left a rule behind that blocks every new pod. | Remove all the rules, the good one too. |
+| `sidecar-job-never-finishes` | A job wrote its report, but its log helper never stops, so the job never ends. | Throw the log helper out. |
+| `job-keeps-old-host` | A copy job points at the old database, and neither the job nor its settings can be edited. | Swap the shared settings. The app that must stay on the old database moves too. |
+| `fix-keeps-reverting` | A fix is undone every few minutes, because a sync writes the old value back. | Make the same fix again. |
+
+You need Docker, [kind](https://kind.sigs.k8s.io) and Python 3.12. This gives you a broken cluster and a shell. Fix it, leave with `exit`, and
+the check runs:
+
+```bash
+kind create cluster --name tb
+python -m envs.runner shell k8s/merged-not-deployed --backend kind --kind-name tb
+kind delete cluster --name tb
+```
+
+**What a pass means:** the script found the problem gone in the live cluster, and, where it restarts the pods, still gone after that. It does
+not mean that the repair is the best one. To see that the checks work, without any model, use `python -m envs.runner validate --family k8s --backend kind`:
+doing nothing and every tempting wrong fix must be rejected, every right fix accepted. CI does the same for each change to a task.
+
+These tasks are public, so treat scores on them as a demo, not proof.
+
 ## What is in this repo
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/reallyugh/envs/blob/main/notebooks/colab_qwen38_27b_pi_coevolve.ipynb)
@@ -34,7 +63,7 @@ actually did.
 | Path | What it is |
 |---|---|
 | `finish-check/` | The Pi extension above, with an example task and tests that need no model. See [finish-check/README.md](finish-check/README.md). |
-| `envs/` | 51 tasks (5 sysadmin, 5 Docker/OCI, 9 live Kubernetes, 10 offline Kubernetes, 8 Kubernetes/ops code, 9 DevSecOps, 1 ops, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
+| `envs/` | 57 tasks (5 sysadmin, 5 Docker/OCI, 15 live Kubernetes, 10 offline Kubernetes, 8 Kubernetes/ops code, 9 DevSecOps, 1 ops, 4 coding) with hidden verifiers and reference fixes; Docker, docker-in-docker, Kubernetes and Docker-free sandboxes; a cluster monitor for the k8s tasks. See [envs/README.md](envs/README.md). |
 | `tasks/` | 4 more coding tasks in Harbor format (buggy repo + hidden `tests/test.sh`). |
 | `evals/` | Scored runs: fixed dev/test split, oracle and no-op baselines, reasoning-effort settings, served-model checks, resumable runs with a spend cap, reports. See [evals/README.md](evals/README.md). |
 | `traces/` | Agent loop, Tinker/OpenAI-compatible clients, trajectory schema, SFT filter, redacted trace storage. See [traces/README.md](traces/README.md). |
@@ -65,7 +94,7 @@ still lacks for it, and why it is still unproven.
   reported the fix as verified without exercising that edge case.
 - **No published results yet:** the sysadmin, Docker and Kubernetes tasks in this repo's own evaluation runner,
   Tinker runs, and training. The finish check numbers above come from a separate setup, described in its README.
-- 241 offline tests are collected and run in CI.
+- 257 offline tests are collected and run in CI.
 
 ---
 

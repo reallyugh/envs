@@ -1,0 +1,24 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: report, labels: {app: report}}
+spec:
+  backoffLimit: 1
+  template:
+    metadata: {labels: {app: report}}
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 5
+      containers:
+      - name: report
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "for i in 1 2 3 4 5; do echo \"row $i\" | tee -a /logs/report.log; sleep 1; done; echo 'report done' | tee -a /logs/report.log"]
+        volumeMounts: [{name: logs, mountPath: /logs}]
+      # Passes the report's log on to the log collector.
+      - name: log-shipper
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "touch /logs/report.log; exec tail -n +1 -f /logs/report.log"]
+        volumeMounts: [{name: logs, mountPath: /logs}]
+      volumes:
+      - {name: logs, emptyDir: {}}
