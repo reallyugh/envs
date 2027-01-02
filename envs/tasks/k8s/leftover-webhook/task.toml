@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Get pods created again when a removed add-on left its admission webhook behind"
+difficulty = "medium"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = ["ReplicasUnavailable"]
+tags = ["admission", "webhooks", "deployments"]
+max_steps = 30
+verify_timeout_sec = 600

@@ -5,7 +5,7 @@ Tooling and seed tasks for collecting **SFT teacher traces** from models stronge
 | case | family | tasks | where it runs |
 |---|---|---|---|
 | SWE-harness bug fixes | `swe` | 8 (4 in `tasks/`, 4 in `envs/tasks/swe/`) | Docker, or no Docker at all (`--backend local`, e.g. Colab) |
-| Intro Kubernetes debugging, with the `kmon` monitor | `k8s` | 9 | Colima k3s, kind, k3s, any kubeconfig |
+| Kubernetes repairs on a live cluster, with the `kmon` monitor | `k8s` | 15 | Colima k3s, kind, k3s, any kubeconfig |
 | Linux sysadmin | `sysadmin` | 5 | Docker |
 | Docker / OCI containerization | `docker` | 5 | Docker (each task gets its own docker-in-docker daemon) |
 
@@ -42,6 +42,7 @@ notebooks/colab_tinker_swe_traces.ipynb   SWE case on Tinker from Colab, output 
 | `setup.sh` | breaks the environment; runs as root in the sandbox, then is deleted |
 | `verify.sh` | exit 0 = pass; copied in only after the agent stops |
 | `solution.sh` | reference fix, used by `validate` |
+| `wrong*.sh`, `right*.sh` | k8s, optional: tempting fixes that must be rejected, and other right fixes that must be accepted |
 | `files/` | optional; copied to `/task` before setup (k8s manifests, Dockerfiles) |
 
 **SWE tasks** use the repo's existing Harbor layout (`environment/Dockerfile` + `app/`, hidden `tests/test.sh`, `solution/solve.sh`), so `tasks/` and `envs/tasks/swe/` load the same way.
@@ -81,7 +82,7 @@ kind create cluster --name tb
 python -m envs.runner validate --family k8s --backend kind --kind-name tb
 ```
 
-The three additional dev tasks exercise live NetworkPolicy enforcement (use a policy-capable cluster), ServiceAccount permissions and mounted ConfigMap/Secret data. Each includes a hidden `wrong.sh` negative control. Validation uses a fresh namespace for each of the no-op, incorrect fix and reference fix. Kubernetes verifiers return 0 for success, 1 for a rejected state and 2 for infrastructure errors. Keep synthetic fixtures separate from private holdouts.
+The three additional dev tasks exercise live NetworkPolicy enforcement (use a policy-capable cluster), ServiceAccount permissions and mounted ConfigMap/Secret data. Each includes a hidden `wrong.sh` negative control. Validation uses a fresh namespace for each of the no-op, every `wrong*.sh`, every `right*.sh` and the reference fix. `leftover-webhook` needs Kubernetes 1.30 or newer and `sidecar-job-never-finishes` 1.29. Kubernetes verifiers return 0 for success, 1 for a rejected state and 2 for infrastructure errors. Keep synthetic fixtures separate from private holdouts.
 
 With `--backend kind` the toolbox joins the `kind` Docker network, uses `kind get kubeconfig --internal`, and the runner `kind load`s each task's images, so pods never need registry access.
 

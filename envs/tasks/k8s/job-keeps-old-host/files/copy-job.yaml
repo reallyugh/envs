@@ -1,0 +1,17 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: ledger-copy, labels: {app: ledger-copy}}
+spec:
+  backoffLimit: 0
+  template:
+    metadata: {labels: {app: ledger-copy}}
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: copy
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "echo copying $DB_NAME to $DB_HOST in steps of $BATCH"]
+        env: [{name: BATCH, value: "500"}]
+        envFrom: [{configMapRef: {name: ledger-db}}]

@@ -1,0 +1,10 @@
+[task]
+family = "k8s"
+title = "Fix a setting in the place its GitOps sync reads it from"
+difficulty = "hard"
+backend = "kubeconfig"   # or --backend kind
+images = ["busybox:1.36"]
+expected_signals = []   # the pods are healthy; the fault shows elsewhere
+tags = ["gitops", "configmap", "ownership"]
+max_steps = 30
+verify_timeout_sec = 600

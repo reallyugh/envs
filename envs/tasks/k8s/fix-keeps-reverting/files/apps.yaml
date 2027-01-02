@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: sync}
+data:
+  suspend: "false"
+  web: "web-template shop-values web-values"
+  web-stage: "web-stage-template shop-values stage-values"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: shop-values}
+data: {CATALOG_URL: "http://catalog", LOG_LEVEL: info}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-values}
+data: {CATALOG_URL: "http://catalog", LOG_LEVEL: warn}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: stage-values}
+data: {LOG_LEVEL: debug}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-template}
+data:
+  app.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: web, labels: {app: web}}
+    spec:
+      replicas: 2
+      selector: {matchLabels: {app: web}}
+      template:
+        metadata: {labels: {app: web}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: web
+            image: busybox:1.36
+            imagePullPolicy: IfNotPresent
+            command: ["sh", "-c", "echo asking $CATALOG_URL; exec sleep 3600"]
+            env: [{name: CATALOG_URL, value: "${CATALOG_URL}"}, {name: LOG_LEVEL, value: "${LOG_LEVEL}"}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: web-stage-template}
+data:
+  app.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: web-stage, labels: {app: web-stage}}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: web-stage}}
+      template:
+        metadata: {labels: {app: web-stage}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: web-stage
+            image: busybox:1.36
+            imagePullPolicy: IfNotPresent
+            command: ["sh", "-c", "echo asking $CATALOG_URL; exec sleep 3600"]
+            env: [{name: CATALOG_URL, value: "${CATALOG_URL}"}, {name: LOG_LEVEL, value: "${LOG_LEVEL}"}]

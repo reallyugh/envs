@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pricing, labels: {app: pricing}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: pricing}}
+  template:
+    metadata: {labels: {app: pricing}}
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+      - name: pricing
+        image: busybox:1.36
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "mkdir -p /www && echo \"price list $PRICE_LIST\" > /www/index.html && exec httpd -f -p 8080 -h /www"]
+        env:
+        - {name: PRICE_LIST, value: "2027"}
+        ports: [{name: http, containerPort: 8080}]
+        readinessProbe:
+          httpGet: {path: /, port: 8080}
+          periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pricing}
+spec:
+  selector: {app: pricing}
+  ports: [{port: 80, targetPort: 8080}]
