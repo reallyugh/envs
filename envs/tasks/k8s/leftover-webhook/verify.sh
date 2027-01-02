@@ -165,8 +165,10 @@ def grade():
         time.sleep(2)
     if why:
         raise Fail(f"new pods are still refused: {why}")
-    if not refused({"app": "grader"}):
-        raise Fail("the rule that every pod carries a team label is gone")
+    for _ in range(10):  # a deleted rule is still applied for a moment, so one refusal proves nothing
+        if not refused({"app": "grader"}):
+            raise Fail("the rule that every pod carries a team label is gone")
+        time.sleep(2)
     original_app("api", COMMAND)
     pods = fresh_pods("api")
     if len(pods) != 2:
