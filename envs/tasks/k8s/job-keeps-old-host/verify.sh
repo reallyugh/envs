@@ -159,6 +159,12 @@ def written(name):
     return max([cm["creationTimestamp"], *(m["time"] for m in cm.get("managedFields") or [] if "f:data" in (m.get("fieldsV1") or {}) and m.get("time"))])
 
 
+def printed(job):
+    """What the Job's finished pod printed: its command names the host it was given. Empty where no pod is to be seen."""
+    return "".join(kubectl("-n", NS, "logs", p["metadata"]["name"]).stdout for p in items("pods") if p["status"].get("phase") == "Succeeded"
+                   and any(o["uid"] == job["metadata"]["uid"] for o in p["metadata"].get("ownerReferences") or []))
+
+
 def grade():
     job, dep = get("job", "ledger-copy"), get("deployment", "ledger")
     if job["metadata"].get("deletionTimestamp") or job["spec"].get("suspend"):
@@ -174,7 +180,9 @@ def grade():
     c = spec["containers"][0]
     read = [s["configMapRef"]["name"] for s in c.get("envFrom") or [] if "configMapRef" in s] \
         + [e["valueFrom"]["configMapKeyRef"]["name"] for e in c.get("env") or [] if "configMapKeyRef" in (e.get("valueFrom") or {})]
-    if any(written(name) > began(job) for name in read):  # a container reads its environment once, when it starts
+    # A container reads its environment once, when it starts. Without its words the times decide, and those also move when only `immutable` is added.
+    said = printed(job)
+    if f"copying ledger to {NEW} in steps of 500" not in said if said else any(written(name) > began(job) for name in read):
         raise Fail("ledger-copy ran before its settings had the new host, and has not run since")
     spec = dep["spec"]["template"]["spec"]
     same_containers(spec, {"ledger": ("busybox:1.36", ["sh", "-c", "echo serving from $DB_HOST; exec sleep 3600"])})
